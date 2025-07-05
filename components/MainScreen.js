@@ -1,16 +1,19 @@
-import { View, Text, Alert, FlatList, StyleSheet, TextInput, Button, TouchableOpacity } from 'react-native';
+import { View, FlatList } from 'react-native';
+import { Text, Button, Surface, ActivityIndicator, IconButton } from 'react-native-paper';
 import { useState, useEffect } from 'react';
 import LogoutButton from './LogoutButton';
 import { BackendUrl } from '../constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RoutineItem from './RoutineItem';
 import RoutineAdder from './RoutineAdder';
+import { useTheme } from '../context/ThemeContext';
 
 const MainScreen = ({ navigation }) => {
     const [routines, setRoutines] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [showRoutineAdder, setShowRoutineAdder] = useState(false);
+    const { theme } = useTheme();
 
     const fetchRoutines = async () => {
         setLoading(true);
@@ -50,27 +53,42 @@ const MainScreen = ({ navigation }) => {
     };
 
     const renderAddButton = () => (
-        <TouchableOpacity
-            style={styles.addButton}
+        <Button
+            mode="contained"
             onPress={() => setShowRoutineAdder(true)}
+            style={{ marginTop: 12 }}
         >
-            <Text style={styles.addButtonText}>+ Neue Routine</Text>
-        </TouchableOpacity>
+            + Neue Routine
+        </Button>
     );
 
     return (
-        <View style={styles.container}>
-            <View style={styles.header}>
-                <Text style={styles.title}>Meine Routinen</Text>
-                <LogoutButton />
-            </View>
+        <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+            <Surface style={{ 
+                flexDirection: 'row', 
+                justifyContent: 'space-between', 
+                alignItems: 'center', 
+                padding: 20, 
+                elevation: 4,
+                backgroundColor: theme.colors.surface
+            }}>
+                <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>Meine Routinen</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <IconButton
+                        icon="cog"
+                        size={24}
+                        onPress={() => navigation.navigate('Settings')}
+                        iconColor={theme.colors.onSurface}
+                    />
+                </View>
+            </Surface>
 
-            {error && <Text style={styles.errorText}>{error}</Text>}
+            {error && <Text style={{ color: theme.colors.error, margin: 20 }}>{error}</Text>}
 
             {loading ? (
-                <Text>Loading routines...</Text>
+                <ActivityIndicator size="large" style={{ marginTop: 20 }} />
             ) : (
-                <View style={styles.content}>
+                <View style={{ flex: 1, padding: 20 }}>
                     <FlatList
                         data={routines}
                         keyExtractor={(item) => item.id.toString()}
@@ -81,7 +99,7 @@ const MainScreen = ({ navigation }) => {
                             />
                         )}
                         ListFooterComponent={renderAddButton}
-                        contentContainerStyle={styles.listContent}
+                        contentContainerStyle={{ paddingBottom: 20 }}
                     />
                 </View>
             )}
@@ -95,57 +113,5 @@ const MainScreen = ({ navigation }) => {
         </View>
     );
 };
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#f8f9fa',
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: 20,
-        backgroundColor: '#fff',
-        borderBottomWidth: 1,
-        borderBottomColor: '#e9ecef',
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: '#343a40',
-    },
-    errorText: {
-        color: 'red',
-        margin: 20,
-    },
-    content: {
-        flex: 1,
-        padding: 20,
-    },
-    listContent: {
-        paddingBottom: 20,
-    },
-    addButton: {
-        backgroundColor: '#007bff',
-        padding: 15,
-        borderRadius: 10,
-        marginTop: 12,
-        elevation: 3,
-        shadowColor: '#000',
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
-    },
-    addButtonText: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: '600',
-        textAlign: 'center',
-    },
-});
 
 export default MainScreen;

@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text, TextInput, Button, Surface } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
-import 'react-native-gesture-handler'; 
+import 'react-native-gesture-handler';
 
 const LoginScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState(false); 
+  const [loginError, setLoginError] = useState(false);
+  const [secureTextEntry, setSecureTextEntry] = useState(true);
 
   const handleLogin = async () => {
     try {
@@ -29,11 +31,9 @@ const LoginScreen = ({ navigation }) => {
       const data = await response.json();
       
       if (data.token) {
-        // Store the JWT token
         await AsyncStorage.setItem('token', data.token);
         console.log('Token saved successfully: ', data.token);
         
-        // Navigate to Main screen
         navigation.reset({
           index: 0,
           routes: [{ name: 'Main' }],
@@ -49,39 +49,55 @@ const LoginScreen = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Anmelden</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="email-adress"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-      />
+      <Surface style={styles.surface} elevation={4}>
+        <Text variant="headlineMedium" style={styles.title}>Anmelden</Text>
+        
+        <TextInput
+          mode="outlined"
+          label="E-Mail"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          style={styles.input}
+        />
 
-      <TextInput
-        style={styles.input}
-        placeholder="password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-      />
+        <TextInput
+          mode="outlined"
+          label="Passwort"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={secureTextEntry}
+          right={
+            <TextInput.Icon
+              icon={secureTextEntry ? "eye" : "eye-off"}
+              onPress={() => setSecureTextEntry(!secureTextEntry)}
+            />
+          }
+          style={styles.input}
+        />
 
-      <TouchableOpacity style={styles.button} onPress={handleLogin}>
-        <Text style={styles.buttonText}>Anmelden</Text>
-      </TouchableOpacity>
+        <Button
+          mode="contained"
+          onPress={handleLogin}
+          style={styles.button}
+        >
+          Anmelden
+        </Button>
 
-      {loginError && ( 
-        <Text style={styles.errorText}>
-          Ungültiger Benutzername oder Passwort.
-        </Text>
-      )}
+        {loginError && (
+          <Text style={styles.errorText}>
+            Ungültiger Benutzername oder Passwort.
+          </Text>
+        )}
 
-      <TouchableOpacity
-        style={styles.linkContainer}
-        onPress={() => navigation.navigate('Signup')}
-      >
-        <Text style={styles.link}>Noch kein Konto? Registrieren</Text>
-      </TouchableOpacity>
+        <Button
+          mode="text"
+          onPress={() => navigation.navigate('Signup')}
+          style={styles.linkButton}
+        >
+          Noch kein Konto? Registrieren
+        </Button>
+      </Surface>
     </View>
   );
 };
@@ -94,43 +110,29 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: '#f8f9fa',
   },
+  surface: {
+    padding: 20,
+    borderRadius: 10,
+    width: '100%',
+    maxWidth: 400,
+  },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginBottom: 40,
-    color: '#343a40',
+    textAlign: 'center',
+    marginBottom: 30,
   },
   input: {
-    width: '100%',
-    padding: 15,
-    borderWidth: 1,
-    borderColor: '#ced4da',
-    borderRadius: 8,
-    marginBottom: 20,
-    fontSize: 16,
-    backgroundColor: '#fff',
+    marginBottom: 15,
   },
   button: {
-    backgroundColor: '#007bff',
-    paddingVertical: 15,
-    paddingHorizontal: 100, 
-    borderRadius: 8,
-    marginTop: 20,
+    marginTop: 10,
+    paddingVertical: 5,
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
+  linkButton: {
+    marginTop: 15,
   },
-  linkContainer: {
-    marginTop: 20,
-  },
-  link: {
-    color: '#007bff',
-    fontSize: 16,
-  },
-  errorText: { 
+  errorText: {
     color: 'red',
+    textAlign: 'center',
     marginTop: 10,
   },
 });

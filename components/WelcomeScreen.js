@@ -1,88 +1,40 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
-import 'react-native-gesture-handler'; // Add this import
+import { View, Image } from 'react-native';
+import { Text, Button, Surface } from 'react-native-paper';
+import 'react-native-gesture-handler';
 
 const WelcomeScreen = ({ navigation }) => {
   return (
-    <View style={styles.container}>
-      {/* Logo oder Bild */}
-      <Image 
-        source={require('../assets/icon.png')} 
-        style={styles.logo} 
-        resizeMode="contain"
-      />
-      {/* Begrüßungstext */}
-      <Text style={styles.title}>Willkommen!</Text>
-      <Text style={styles.subtitle}>
-        Beginnen Sie Ihre Reise mit uns. Melden Sie sich an oder erstellen Sie ein Konto, um fortzufahren.
-      </Text>
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8f9fa', padding: 20 }}>
+      <Surface style={{ padding: 20, borderRadius: 10, alignItems: 'center', width: '100%', maxWidth: 400 }}>
+        <Image 
+          source={require('../assets/icon.png')} 
+          style={{ width: 200, height: 200, marginBottom: 30 }} 
+          resizeMode="contain"
+        />
+        <Text variant="headlineLarge" style={{ marginBottom: 10 }}>Willkommen!</Text>
+        <Text variant="bodyLarge" style={{ textAlign: 'center', marginBottom: 40 }}>
+          Beginnen Sie Ihre Reise mit uns. Melden Sie sich an oder erstellen Sie ein Konto, um fortzufahren.
+        </Text>
 
-      {/* Schaltflächen */}
-      <TouchableOpacity 
-        style={styles.button} 
-        onPress={() => navigation.navigate('Login')}
-      >
-        <Text style={styles.buttonText}>Login</Text>
-      </TouchableOpacity>
+        <Button 
+          mode="contained" 
+          onPress={() => navigation.navigate('Login')}
+          style={{ marginBottom: 20, width: '100%' }}
+        >
+          Login
+        </Button>
 
-      <TouchableOpacity 
-        style={[styles.button, styles.buttonOutline]} 
-        onPress={() => navigation.navigate('Signup')}
-      >
-        <Text style={styles.buttonOutlineText}>Konto erstellen</Text>
-      </TouchableOpacity>
+        <Button 
+          mode="outlined" 
+          onPress={() => navigation.navigate('Signup')}
+          style={{ width: '100%' }}
+        >
+          Konto erstellen
+        </Button>
+      </Surface>
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    padding: 20,
-  },
-  logo: {
-    width: 200,
-    height: 200,
-    marginBottom: 30,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#343a40',
-    marginBottom: 10,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#6c757d',
-    textAlign: 'center',
-    marginHorizontal: 30,
-    marginBottom: 40,
-  },
-  button: {
-    backgroundColor: '#007bff',
-    paddingVertical: 15,
-    paddingHorizontal: 50,
-    borderRadius: 30,
-    marginBottom: 20,
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  buttonOutline: {
-    backgroundColor: '#fff',
-    borderColor: '#007bff',
-    borderWidth: 2,
-  },
-  buttonOutlineText: {
-    color: '#007bff',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-});
 
 export default WelcomeScreen;

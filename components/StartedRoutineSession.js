@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Button } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text, Button, Surface, ProgressBar, ActivityIndicator, useTheme } from 'react-native-paper';
 import { BackendUrl } from '../constants';
 import { Audio } from 'expo-av';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 //implement https://www.npmjs.com/package/react-native-sound
+
+const formatTime = (seconds) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+};
+
 const StartedRoutineSession = ({ route, navigation }) => {
     const [sound, setSound] = useState();
     const { routineId, routineName } = route.params || {};
@@ -14,9 +22,13 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const [remainingTime, setRemainingTime] = useState(0); // Track remaining time
     const [isPaused, setIsPaused] = useState(false); // Add pause state
     const [hasPlayedWarningSound, setHasPlayedWarningSound] = useState(false); // Add this new state
-    const [activeSound,setActiveSound]=useState(false);
+    const [activeSound, setActiveSound] = useState(false);
+    const theme = useTheme();
+
     const playSound = async () => {
         try {
+            if (activeSound) return; // Prevent multiple sounds from playing
+            
             console.log('Loading Sound...');
             setActiveSound(true);
             const { sound } = await Audio.Sound.createAsync(
@@ -26,11 +38,28 @@ const StartedRoutineSession = ({ route, navigation }) => {
             
             console.log('Playing Sound...');
             await sound.playAsync();
-            setActiveSound(false)
+            
+            // Cleanup sound after it finishes playing
+            sound.setOnPlaybackStatusUpdate(async (status) => {
+                if (status.didJustFinish) {
+                    await sound.unloadAsync();
+                    setActiveSound(false);
+                }
+            });
         } catch (error) {
             console.error('Error playing sound:', error);
+            setActiveSound(false);
         }
     };
+
+    // Cleanup sound when component unmounts
+    useEffect(() => {
+        return () => {
+            if (sound) {
+                sound.unloadAsync();
+            }
+        };
+    }, [sound]);
 
     const fetchActivities = async () => {
         if (!routineId) {
@@ -137,16 +166,16 @@ const StartedRoutineSession = ({ route, navigation }) => {
 
     if (loading) {
         return (
-            <View style={styles.container}>
-                <Text style={styles.loadingText}>Loading activities...</Text>
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <ActivityIndicator size="large" />
             </View>
         );
     }
 
     if (error) {
         return (
-            <View style={styles.container}>
-                <Text style={styles.errorText}>Error: {error}</Text>
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <Text variant="headlineMedium" style={{ color: 'red' }}>Error: {error}</Text>
             </View>
         );
     }
@@ -154,32 +183,76 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const currentActivity = activities[currentActivityIndex];
     const duration = currentActivity.duration * 60; // Convert minutes to seconds
     const progress = (remainingTime / duration) * 100; // Calculate progress percentage
+    const timeLeft = remainingTime;
+
+    const handleSkip = () => {
+        // Implement the logic to skip the current activity
+    };
+
+    const handleComplete = () => {
+        handleFinishRoutine();
+    };
 
     return (
-        <View style={styles.container}>
-            <Text style={styles.title}>Session for: {routineName}</Text>
-            {activities.length === 0 ? (
-                <Text style={styles.sessionInfo}>No activities available for this routine.</Text>
-            ) : (
-                <View style={styles.activityItem}>
-                    <Text style={styles.activityName}>{currentActivity.activity_name}</Text>
-                    <Text style={styles.activityDescription}>{currentActivity.activity_description}</Text>
-                    <Text style={styles.timerText}>Time Remaining: {remainingTime} seconds</Text>
-                    <View style={styles.progressBar}>
-                        <View style={[styles.progressFill, { width: `${progress}%` }]} />
-                    </View>
+        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+            <Surface style={[styles.header, { backgroundColor: theme.colors.surface }]}>
+                <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>
+                    {routineName}
+                </Text>
+            </Surface>
+
+            {currentActivity && (
+                <View style={styles.content}>
+                    <Surface style={[styles.activityCard, { backgroundColor: theme.colors.surface }]}>
+                        <Text variant="titleLarge" style={[styles.activityName, { color: theme.colors.onSurface }]}>
+                            {currentActivity.activity_name}
+                        </Text>
+                        <Text variant="bodyLarge" style={[styles.activityDescription, { color: theme.colors.onSurfaceVariant }]}>
+                            {currentActivity.activity_description}
+                        </Text>
+                        <View style={styles.progressContainer}>
+                            <ProgressBar
+                                progress={progress}
+                                color={theme.colors.primary}
+                                style={styles.progressBar}
+                            />
+                            <Text variant="bodyMedium" style={[styles.timerText, { color: theme.colors.onSurface }]}>
+                                {formatTime(timeLeft)}
+                            </Text>
+                        </View>
+                    </Surface>
+
                     <View style={styles.buttonContainer}>
-                        <Button 
-                            title={isPaused ? "Continue" : "Pause"} 
-                            onPress={handlePauseToggle} 
-                        />
-                        <Button title="Next Activity" onPress={handleNextActivity} />
-                        <Button 
-                            title="Finish Routine" 
-                            onPress={handleFinishRoutine}
-                            color="#FF6B6B"
-                        />
+                        <Button
+                            mode="contained"
+                            onPress={handleSkip}
+                            style={[styles.button, { backgroundColor: theme.colors.error }]}
+                        >
+                            Überspringen
+                        </Button>
+                        <Button
+                            mode="contained"
+                            onPress={handleComplete}
+                            style={[styles.button, { backgroundColor: theme.colors.primary }]}
+                        >
+                            Abschließen
+                        </Button>
                     </View>
+                </View>
+            )}
+
+            {!currentActivity && (
+                <View style={styles.completedContainer}>
+                    <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>
+                        Routine abgeschlossen!
+                    </Text>
+                    <Button
+                        mode="contained"
+                        onPress={() => navigation.goBack()}
+                        style={[styles.button, { backgroundColor: theme.colors.primary }]}
+                    >
+                        Zurück zur Routine
+                    </Button>
                 </View>
             )}
         </View>
@@ -189,68 +262,51 @@ const StartedRoutineSession = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+    },
+    header: {
         padding: 20,
-        backgroundColor: '#121212',
+        elevation: 4,
     },
-    loadingText: {
-        color: '#fff',
-        textAlign: 'center',
-        marginTop: 20,
+    content: {
+        flex: 1,
+        padding: 20,
     },
-    errorText: {
-        color: 'red',
-        textAlign: 'center',
-        marginTop: 20,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: '#fff',
-        marginBottom: 20,
-    },
-    sessionInfo: {
-        fontSize: 16,
-        color: '#e0e0e0',
-        marginBottom: 10,
-    },
-    activityItem: {
-        backgroundColor: '#1E1E1E',
-        padding: 15,
-        borderRadius: 8,
-        marginBottom: 10,
-        borderWidth: 1,
-        borderColor: '#333',
+    activityCard: {
+        padding: 20,
+        borderRadius: 12,
+        elevation: 4,
     },
     activityName: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#fff',
+        marginBottom: 8,
     },
     activityDescription: {
-        fontSize: 14,
-        color: '#e0e0e0',
-        marginBottom: 5,
+        marginBottom: 20,
     },
-    timerText: {
-        fontSize: 16,
-        color: '#fff',
-        marginTop: 10,
+    progressContainer: {
+        marginTop: 20,
     },
     progressBar: {
-        height: 10,
-        backgroundColor: '#333',
-        borderRadius: 5,
-        overflow: 'hidden',
-        marginTop: 10,
+        height: 8,
+        borderRadius: 4,
     },
-    progressFill: {
-        height: '100%',
-        backgroundColor: '#6200EE',
+    timerText: {
+        textAlign: 'center',
+        marginTop: 8,
     },
     buttonContainer: {
         flexDirection: 'row',
-        justifyContent: 'space-around',
-        marginTop: 15,
+        justifyContent: 'space-between',
+        marginTop: 20,
+        gap: 10,
+    },
+    button: {
+        flex: 1,
+    },
+    completedContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
     },
 });
 
