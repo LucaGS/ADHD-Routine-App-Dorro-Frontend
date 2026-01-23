@@ -3,7 +3,7 @@ import { View, TouchableOpacity } from 'react-native';
 import { Text, Surface, IconButton } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
 
-const RoutineItem = ({ routine, onPress }) => {
+const RoutineItem = ({ routine, onPress, onEdit, onDelete }) => {
     const { theme } = useTheme();
 
     return (
@@ -11,8 +11,8 @@ const RoutineItem = ({ routine, onPress }) => {
             <Surface style={{
                 marginVertical: 8,
                 padding: 16,
-                borderRadius: 8,
-                elevation: 2,
+                borderRadius: 12,
+                elevation: 3,
                 backgroundColor: theme.colors.surface
             }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -20,15 +20,31 @@ const RoutineItem = ({ routine, onPress }) => {
                         <Text variant="titleMedium" style={{ color: theme.colors.onSurface }}>
                             {routine.name}
                         </Text>
-                        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                            
-                        </Text>
+                        {!!routine.description && (
+                            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                                {routine.description}
+                            </Text>
+                        )}
                     </View>
-                    <IconButton
-                        icon="chevron-right"
-                        size={24}
-                        iconColor={theme.colors.onSurfaceVariant}
-                    />
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <IconButton
+                            icon="pencil"
+                            size={22}
+                            onPress={onEdit}
+                            iconColor={theme.colors.primary}
+                        />
+                        <IconButton
+                            icon="delete"
+                            size={22}
+                            onPress={onDelete}
+                            iconColor={theme.colors.error}
+                        />
+                        <IconButton
+                            icon="chevron-right"
+                            size={24}
+                            iconColor={theme.colors.onSurfaceVariant}
+                        />
+                    </View>
                 </View>
             </Surface>
         </TouchableOpacity>

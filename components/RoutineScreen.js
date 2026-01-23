@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, Surface, ActivityIndicator, IconButton, FAB } from 'react-native-paper';
+import { View, StyleSheet, Alert } from 'react-native';
+import { Text, Surface, ActivityIndicator, FAB } from 'react-native-paper';
 import { BackendUrl } from '../constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import ActivityItem from './ActivityItem';
 import ActivityAdder from './ActivityAdder';
+import ActivityEditor from './ActivityEditor';
 import { useTheme } from '../context/ThemeContext';
 
 const RoutineScreen = ({ route, navigation }) => {
@@ -14,6 +15,7 @@ const RoutineScreen = ({ route, navigation }) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [showActivityAdder, setShowActivityAdder] = useState(false);
+    const [editingActivity, setEditingActivity] = useState(null);
     const { theme } = useTheme();
 
     useEffect(() => {
@@ -48,6 +50,7 @@ const RoutineScreen = ({ route, navigation }) => {
                     }))
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
                 setActivities(mappedActivities);
+                setError(null);
             } else {
                 const errorText = await response.text();
                 setError('Error fetching activities: ' + errorText);
@@ -96,6 +99,17 @@ const RoutineScreen = ({ route, navigation }) => {
         }
     };
 
+    const confirmDeleteActivity = (activity) => {
+        Alert.alert(
+            'Aktivitaet loeschen',
+            `"${activity.activity_name}" wirklich entfernen?`,
+            [
+                { text: 'Abbrechen', style: 'cancel' },
+                { text: 'Loeschen', style: 'destructive', onPress: () => handleDeleteActivity(activity.id) }
+            ]
+        );
+    };
+
     const handleDeleteActivity = async (activityId) => {
         try {
             const token = await AsyncStorage.getItem('token');
@@ -103,28 +117,45 @@ const RoutineScreen = ({ route, navigation }) => {
                 throw new Error('No authentication token found');
             }
 
-            const response = await fetch(`${BackendUrl}/api/v1/Activity/${activityId}`, {
+            const response = await fetch(`${BackendUrl}/api/v1/Activity/Delete`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
-                }
+                },
+                body: JSON.stringify(activityId)
             });
 
             if (response.ok) {
-                setActivities(activities.filter(activity => activity.id !== activityId));
+                setActivities(prev => prev.filter(activity => activity.id !== activityId));
+                setError(null);
+                if (editingActivity?.id === activityId) {
+                    setEditingActivity(null);
+                }
             } else {
-                throw new Error('Failed to delete activity');
+                const errorText = await response.text();
+                throw new Error(errorText || 'Failed to delete activity');
             }
         } catch (error) {
             console.error('Error deleting activity:', error);
-            // Optionally show an error message to the user
+            setError('Error deleting activity: ' + error.message);
         }
     };
 
     const handleEditActivity = (activity) => {
-        // TODO: Implement activity editing
-        console.log('Edit activity:', activity);
+        setEditingActivity(activity);
+    };
+
+    const handleActivityUpdated = (updatedActivity) => {
+        setActivities(prev =>
+            prev.map(activity => activity.id === updatedActivity.id ? updatedActivity : activity)
+        );
+        setEditingActivity(null);
+    };
+
+    const handleActivityDeleted = (deletedId) => {
+        setActivities(prev => prev.filter(activity => activity.id !== deletedId));
+        setEditingActivity(null);
     };
 
     return (
@@ -150,9 +181,15 @@ const RoutineScreen = ({ route, navigation }) => {
                                 drag={drag}
                                 isActive={isActive}
                                 index={index}
-                                onDelete={handleDeleteActivity}
+                                onDelete={confirmDeleteActivity}
                                 onEdit={handleEditActivity}
                             />
+                        )}
+                        activationDistance={8}
+                        ListHeaderComponent={() => (
+                            <Text style={[styles.hint, { color: theme.colors.onSurfaceVariant }]}>
+                                Zum Umordnen einfach am Griff ziehen oder kurz halten und verschieben.
+                            </Text>
                         )}
                         onDragEnd={handleDragEnd}
                         ListFooterComponent={() => (
@@ -184,6 +221,15 @@ const RoutineScreen = ({ route, navigation }) => {
                     currentActivityCount={activities.length}
                 />
             )}
+
+            {editingActivity && (
+                <ActivityEditor
+                    activity={editingActivity}
+                    onClose={() => setEditingActivity(null)}
+                    onActivityUpdated={handleActivityUpdated}
+                    onActivityDeleted={handleActivityDeleted}
+                />
+            )}
         </View>
     );
 };
@@ -202,6 +248,10 @@ const styles = StyleSheet.create({
     },
     listContent: {
         paddingBottom: 20,
+    },
+    hint: {
+        marginBottom: 12,
+        marginHorizontal: 4,
     },
     error: {
         margin: 20,
