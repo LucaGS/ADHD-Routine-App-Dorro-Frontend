@@ -6,17 +6,19 @@ import { useTheme } from '../context/ThemeContext';
 
 const ActivityItem = ({ item, drag, isActive, index }) => {
     const { theme } = useTheme();
+    const backendPosition = Number.isFinite(Number(item?.position)) ? Number(item.position) : null;
+    const displayPosition = Number.isFinite(index) ? index + 1 : backendPosition ?? '-';
 
     return (
         <ScaleDecorator>
             <Surface
                 style={{
-                    padding: 15,
+                    padding: 15, 
                     borderRadius: 8,
                     marginBottom: 10,
                     elevation: isActive ? 8 : 2,
                     backgroundColor: isActive ? theme.colors.primaryContainer : theme.colors.surface
-                }}
+                }} 
             >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
                     <Text variant="titleMedium" style={{ flex: 1, marginRight: 10, color: isActive ? theme.colors.onPrimaryContainer : theme.colors.onSurface }}>{item.activity_name}</Text>
@@ -36,7 +38,7 @@ const ActivityItem = ({ item, drag, isActive, index }) => {
                         Duration: {item.duration}min
                     </Text>
                     <Text variant="bodySmall" style={{ color: isActive ? theme.colors.onPrimaryContainer : theme.colors.onSurfaceVariant }}>
-                        Position: {item.position}
+                        Position: {displayPosition}
                     </Text>
                 </View>
             </Surface>

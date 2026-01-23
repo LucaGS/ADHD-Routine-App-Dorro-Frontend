@@ -21,7 +21,7 @@ const RoutineItem = ({ routine, onPress }) => {
                             {routine.name}
                         </Text>
                         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                            {routine.activities?.length || 0} Aktivitäten
+                            
                         </Text>
                     </View>
                     <IconButton

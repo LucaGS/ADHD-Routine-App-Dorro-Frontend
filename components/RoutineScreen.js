@@ -37,14 +37,16 @@ const RoutineScreen = ({ route, navigation }) => {
 
             if (response.ok) {
                 const data = await response.json();
-                // Map the data to match the expected structure
-                const mappedActivities = data.map(activity => ({
-                    id: activity.id,
-                    activity_name: activity.name,
-                    activity_description: activity.description,
-                    duration: activity.duration,
-                    position: activity.position
-                }));
+                // Map and sort activities so the list always reflects the persisted order
+                const mappedActivities = data
+                    .map(activity => ({
+                        id: activity.id,
+                        activity_name: activity.name,
+                        activity_description: activity.description,
+                        duration: activity.duration,
+                        position: activity.position
+                    }))
+                    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
                 setActivities(mappedActivities);
             } else {
                 const errorText = await response.text();
@@ -58,26 +60,31 @@ const RoutineScreen = ({ route, navigation }) => {
     };
 
     const handleDragEnd = async ({ data }) => {
-        setActivities(data);
-        try {
+        // Keep UI and backend in sync with 1-based positions
+        const updatedActivities = data.map((item, index) => ({
+            ...item,
+            position: index + 1,
+        }));
+
+        setActivities(updatedActivities);
+        const positionChangeRequest = updatedActivities.map(activity => ({
+            activityId: activity.id,
+            position: activity.position
+        }));
+        
+        try{
             const token = await AsyncStorage.getItem('token');
             if (!token) {
                 throw new Error('No authentication token found');
             }
-
-            const response = await fetch(`${BackendUrl}/api/v1/Activity/positions`, {
-                method: 'PUT',
+            console.log(positionChangeRequest);
+            const response = await fetch(`${BackendUrl}/api/v1/Activity/UpdateActivityOrder`, {
+                method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({
-                    routineId: parseInt(routineId),
-                    positions: data.map((item, index) => ({
-                        id: item.id,
-                        position: index
-                    }))
-                })
+                body: JSON.stringify(positionChangeRequest)
             });
 
             if (!response.ok) {
@@ -168,12 +175,13 @@ const RoutineScreen = ({ route, navigation }) => {
                     />
                 </View>
             )}
-
+    
             {showActivityAdder && (
                 <ActivityAdder
                     routineId={routineId}
                     onClose={() => setShowActivityAdder(false)}
                     onActivityAdded={fetchActivities}
+                    currentActivityCount={activities.length}
                 />
             )}
         </View>
