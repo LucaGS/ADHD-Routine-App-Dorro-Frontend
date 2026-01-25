@@ -19,7 +19,7 @@ const LoginScreen = ({ navigation }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: email,
+          email: email.toLocaleLowerCase(),
           password: password
         })
       });
@@ -56,9 +56,10 @@ const LoginScreen = ({ navigation }) => {
           mode="outlined"
           label="E-Mail"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => setEmail(text.toLowerCase())}
           autoCapitalize="none"
           style={styles.input}
+          
         />
 
         <TextInput

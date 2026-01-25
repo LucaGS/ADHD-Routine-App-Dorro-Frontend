@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, Alert } from 'react-native';
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -13,14 +13,63 @@ import RoutineScreen from './components/RoutineScreen';
 import StartedRoutineSession from './components/StartedRoutineSession';
 import SettingsScreen from './components/SettingsScreen';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-
+import messaging from '@react-native-firebase/messaging';
+import { BackendUrl } from './constants';
 const AppContent = () => {
   const Stack = createStackNavigator();
   const [initialRoute, setInitialRoute] = useState('Welcome');
   const [loading, setLoading] = useState(true);
   const { theme } = useTheme();
+  const [deviceToken ,setDeviceToken] = useState('Test');
 
+
+ 
   useEffect(() => {
+    const getFcmToken = async () => {
+      try {
+        await messaging().registerDeviceForRemoteMessages();
+
+        const authStatus = await messaging().requestPermission();
+        const enabled =
+          authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+          authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+        if (!enabled) {
+          console.log('FCM permission not granted:', authStatus);
+          return;
+        }
+
+        const token = await messaging().getToken();
+        setDeviceToken(token);
+        console.log('FCM Token:', token);
+        Alert.alert('Dein Device Token', token);
+      } catch (err) {
+        console.log('FCM setup error:', err);
+      }
+    };
+    const sendDeviceToken = async () => {
+      try{
+            const token = await AsyncStorage.getItem('token');
+            if (!token) {
+                throw new Error('No authentication token found');
+            }
+            const response = await fetch(`${BackendUrl}/api/v1/auth/DeviceToken`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                
+                body: deviceToken
+            });
+
+            if (!response.ok) {
+                throw new Error('Failed to Send Device Token');
+            }
+        } catch (error) {
+            console.error('Failed to Send Device Token: ', error);
+        }
+    }
     const checkAuth = async () => {
       const token = await AsyncStorage.getItem('token');
       if (token) {
@@ -31,8 +80,9 @@ const AppContent = () => {
       }
       setLoading(false);
     };
-
+    getFcmToken();
     checkAuth();
+    sendDeviceToken();
   }, []);
 
   if (loading) {

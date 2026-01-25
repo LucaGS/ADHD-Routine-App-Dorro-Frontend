@@ -25,6 +25,7 @@ const SignupScreen = ({ navigation }) => {
         headers: {
           'Content-Type': 'application/json',
         },
+        
         body: JSON.stringify({
           firstname,
           lastname,
@@ -88,7 +89,7 @@ const SignupScreen = ({ navigation }) => {
           mode="outlined"
           label="Email"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => setEmail(text.toLowerCase())}
           autoCapitalize="none"
           style={{ marginBottom: 10 }}
         />

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "895017104143",
+    "project_id": "dorro-d0300",
+    "storage_bucket": "dorro-d0300.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:895017104143:android:44658b05a54658761a847a",
+        "android_client_info": {
+          "package_name": "com.lucags.Dorroo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPZDtJx_isomepoZVFznyRXDbFhI-hsdk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

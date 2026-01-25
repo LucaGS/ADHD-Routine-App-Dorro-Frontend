@@ -26,6 +26,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
             setError('Valid duration is required');
             return;
         }
+        
 
         setLoading(true);
         setError(null);
@@ -64,7 +65,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                 },
                 body: JSON.stringify(payload)
             });
-
+        
             const responseHeaders = {};
             response.headers?.forEach?.((value, key) => {
                 responseHeaders[key] = value;
