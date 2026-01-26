@@ -25,65 +25,42 @@ const AppContent = () => {
 
  
   useEffect(() => {
-    const getFcmToken = async () => {
-      try {
-        await messaging().registerDeviceForRemoteMessages();
-
-        const authStatus = await messaging().requestPermission();
-        const enabled =
-          authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-          authStatus === messaging.AuthorizationStatus.PROVISIONAL;
-
-        if (!enabled) {
-          console.log('FCM permission not granted:', authStatus);
-          return;
-        }
-
+  const setupPush = async () => {
+    try {
+      // 1. Token direkt von Firebase holen
+      await messaging().registerDeviceForRemoteMessages();
+      const authStatus = await messaging().requestPermission();
+      
+      if (authStatus === messaging.AuthorizationStatus.AUTHORIZED) {
         const token = await messaging().getToken();
-        setDeviceToken(token);
-        console.log('FCM Token:', token);
-        Alert.alert('Dein Device Token', token);
-      } catch (err) {
-        console.log('FCM setup error:', err);
-      }
-    };
-    const sendDeviceToken = async () => {
-      try{
-            const token = await AsyncStorage.getItem('token');
-            if (!token) {
-                throw new Error('No authentication token found');
-            }
-            const response = await fetch(`${BackendUrl}/api/v1/auth/DeviceToken`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                
-                body: deviceToken
-            });
+        console.log('Aktueller FCM Token:', token);
 
-            if (!response.ok) {
-                throw new Error('Failed to Send Device Token');
-            }
-        } catch (error) {
-            console.error('Failed to Send Device Token: ', error);
+        // 2. Auth-Token aus dem Speicher holen
+        const userAuthToken = await AsyncStorage.getItem('token');
+
+        // 3. Wenn beides da ist, sofort ans Backend senden
+        if (userAuthToken && token) {
+          const response = await fetch(`${BackendUrl}/api/v1/auth/DeviceToken`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${userAuthToken}`,
+              'Content-Type': 'application/json'   
+            },
+            body: JSON.stringify(token) // Wir senden es als JSON-String
+          });
+
+          if (response.ok) {
+            console.log("Token erfolgreich synchronisiert!");
+          }
         }
-    }
-    const checkAuth = async () => {
-      const token = await AsyncStorage.getItem('token');
-      if (token) {
-        console.log('Token found');
-        setInitialRoute('Main');
-      } else {
-        console.log('No token found');
       }
-      setLoading(false);
-    };
-    getFcmToken();
-    checkAuth();
-    sendDeviceToken();
-  }, []);
+    } catch (err) {
+      console.error('Push Setup Fehler:', err);
+    }
+  };
+
+  setupPush();
+}, []);
 
   if (loading) {
     return (
