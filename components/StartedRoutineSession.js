@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, AppState, Image } from 'react-native';
 import { Text, Button, Surface, ProgressBar, ActivityIndicator, useTheme } from 'react-native-paper';
 import { BackendUrl } from '../constants';
 import { Audio } from 'expo-av';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { buildActivityImagePath } from '../utils/activityImage';
 //implement https://www.npmjs.com/package/react-native-sound
 
 const formatTime = (seconds) => {
@@ -21,8 +22,12 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const [currentActivityIndex, setCurrentActivityIndex] = useState(0);
     const [remainingTime, setRemainingTime] = useState(0); // Track remaining time
     const [isPaused, setIsPaused] = useState(false); // Add pause state
-    const [hasPlayedWarningSound, setHasPlayedWarningSound] = useState(false); // Add this new state
     const [activeSound, setActiveSound] = useState(false);
+    const activityStartRef = useRef(null);
+    const pausedOffsetRef = useRef(0);
+    const timerRef = useRef(null);
+    const warningPlayedRef = useRef(false);
+    const appState = useRef(AppState.currentState);
     const theme = useTheme();
 
     const playSound = async () => {
@@ -49,6 +54,62 @@ const StartedRoutineSession = ({ route, navigation }) => {
         } catch (error) {
             console.error('Error playing sound:', error);
             setActiveSound(false);
+        }
+    };
+
+    const clearTimer = () => {
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+    };
+
+    const computeRemaining = (activity) => {
+        if (!activity) return 0;
+        const total = (Number(activity.duration) || 0) * 60;
+        const start = activityStartRef.current;
+        const elapsed = start ? (Date.now() - start) / 1000 : 0;
+        const remaining = Math.max(0, total - pausedOffsetRef.current - elapsed);
+        return remaining;
+    };
+
+    const startUiTimer = (activity) => {
+        clearTimer();
+        if (!activity || isPaused) return;
+
+        timerRef.current = setInterval(() => {
+            const remaining = computeRemaining(activity);
+            setRemainingTime(remaining);
+
+            const total = (Number(activity.duration) || 0) * 60;
+            if (!warningPlayedRef.current && remaining <= total * 0.5 && !activeSound) {
+                playSound();
+                warningPlayedRef.current = true;
+            }
+
+            if (remaining <= 0) {
+                clearTimer();
+                handleSkip(true); // auto-advance when time is up
+            }
+        }, 1000);
+    };
+
+    const beginActivityTiming = (activity) => {
+        if (!activity) {
+            clearTimer();
+            setRemainingTime(0);
+            return;
+        }
+        const now = Date.now();
+        activityStartRef.current = now;
+        pausedOffsetRef.current = 0;
+        warningPlayedRef.current = false;
+
+        const remaining = computeRemaining(activity);
+        setRemainingTime(remaining);
+
+        if (!isPaused) {
+            startUiTimer(activity);
         }
     };
 
@@ -85,14 +146,29 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 console.log('Fetched Activities:', data);
                 if (Array.isArray(data)) {
                     // Map the response to match the expected format
-                    const mappedActivities = data.map(activity => ({
-                        activity_id: activity.id,
-                        activity_name: activity.name,
-                        activity_description: activity.description,
-                        duration: activity.duration,
-                        position: activity.position
-                    }));
+                    const mappedActivities = data.map(activity => {
+                        const imageName = activity.imageName ?? activity.imgName ?? activity.image_file_name ?? activity.image ?? null;
+                        const localImageUri = buildActivityImagePath(imageName);
+                        return ({
+                            activity_id: activity.id,
+                            activity_name: activity.name,
+                            activity_description: activity.description,
+                            duration: activity.duration,
+                            position: activity.position,
+                            imageName,
+                            localImageUri,
+                        });
+                    })
+                    .sort((a, b) => {
+                        const pa = Number.isFinite(a.position) ? a.position : Number.MAX_SAFE_INTEGER;
+                        const pb = Number.isFinite(b.position) ? b.position : Number.MAX_SAFE_INTEGER;
+                        return pa - pb;
+                    });
                     setActivities(mappedActivities);
+                    setCurrentActivityIndex(0);
+                    if (mappedActivities.length) {
+                        setRemainingTime(mappedActivities[0].duration * 60);
+                    }
                 } else {
                     setError('Invalid response format');
                 }
@@ -112,54 +188,83 @@ const StartedRoutineSession = ({ route, navigation }) => {
     }, [routineId]);
 
     useEffect(() => {
-        if (activities.length > 0 && !loading) {
-            const currentActivity = activities[currentActivityIndex];
-            // Reset warning sound flag when changing activities
-            setHasPlayedWarningSound(false);
-            
-            if (!isPaused && remainingTime === 0) {
-                const duration = currentActivity.duration * 60;
-                setRemainingTime(duration);
-            }
-            
-            let timer;
-            if (!isPaused) {
-                timer = setInterval(() => {
-                    setRemainingTime(prevTime => {
-                        const duration = currentActivity.duration * 60;
-                        // Check if we've hit 75% and haven't played the warning sound yet
-                        if (!activeSound &&!hasPlayedWarningSound && prevTime <= (duration * 0.5)) {
-                            playSound();
-                            setHasPlayedWarningSound(true);
-                        }
-                        
-                        if (prevTime <= 1) {
-                            clearInterval(timer);
-                            playSound();
-                            return 0;
-                        }
-                        return prevTime - 1;
-                    });
-                }, 1000);  
+        if (loading) return;
+        const currentActivity = activities[currentActivityIndex];
+        beginActivityTiming(currentActivity);
+        return () => clearTimer();
+    }, [activities, currentActivityIndex, loading]);
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener('change', (nextAppState) => {
+            const wasActive = appState.current === 'active';
+            const nowActive = nextAppState === 'active';
+
+            if (wasActive && /inactive|background/.test(nextAppState)) {
+                clearTimer();
             }
 
-            return () => clearInterval(timer);
-        }
-    }, [currentActivityIndex, activities, isPaused, loading, hasPlayedWarningSound]);
+            if (!wasActive && nowActive) {
+                const activity = activities[currentActivityIndex];
+                if (!activity) {
+                    appState.current = nextAppState;
+                    return;
+                }
+                const remaining = computeRemaining(activity);
+                setRemainingTime(remaining);
+                if (remaining <= 0) {
+                    handleSkip(true);
+                } else if (!isPaused) {
+                    startUiTimer(activity);
+                }
+            }
 
-    const handleNextActivity = () => {
-        if (currentActivityIndex < activities.length - 1) {
-            setCurrentActivityIndex(currentActivityIndex + 1);
-        } else {
-            alert('No more activities available.');
-        }
-    };
+            appState.current = nextAppState;
+        });
+
+        return () => subscription.remove();
+    }, [activities, currentActivityIndex, isPaused]);
+
+    function handleNextActivity() {
+        warningPlayedRef.current = false;
+        setIsPaused(false);
+        clearTimer();
+        activityStartRef.current = null;
+        pausedOffsetRef.current = 0;
+        setRemainingTime(0);
+
+        setCurrentActivityIndex((prev) => {
+            const next = prev + 1;
+            if (next < activities.length) {
+                return next;
+            }
+            return activities.length; // mark finished
+        });
+    }
 
     const handlePauseToggle = () => {
-        setIsPaused(!isPaused);
+        const activity = activities[currentActivityIndex];
+        if (!activity) return;
+
+        if (isPaused) {
+            const now = Date.now();
+            activityStartRef.current = now;
+            setIsPaused(false);
+            startUiTimer(activity);
+        } else {
+            const now = Date.now();
+            if (activityStartRef.current) {
+                const delta = (now - activityStartRef.current) / 1000;
+                pausedOffsetRef.current += delta;
+            }
+            activityStartRef.current = null;
+            setIsPaused(true);
+            clearTimer();
+            setRemainingTime(computeRemaining(activity));
+        }
     };
 
     const handleFinishRoutine = () => {
+        clearTimer();
         // You might want to add confirmation dialog here
         navigation.navigate('Main'); // Or wherever you want to navigate after finishing
     };
@@ -181,13 +286,14 @@ const StartedRoutineSession = ({ route, navigation }) => {
     }
 
     const currentActivity = activities[currentActivityIndex];
-    const duration = currentActivity.duration * 60; // Convert minutes to seconds
-    const progress = (remainingTime / duration) * 100; // Calculate progress percentage
+    const duration = currentActivity ? currentActivity.duration * 60 : 0; // Convert minutes to seconds
+    const progress = duration ? Math.min(1, remainingTime / duration) : 0; // 0..1 for ProgressBar
     const timeLeft = remainingTime;
 
-    const handleSkip = () => {
-        // Implement the logic to skip the current activity
-    };
+    function handleSkip(autoAdvance = false) {
+        clearTimer();
+        handleNextActivity();
+    }
 
     const handleComplete = () => {
         handleFinishRoutine();
@@ -220,24 +326,30 @@ const StartedRoutineSession = ({ route, navigation }) => {
                                 {formatTime(timeLeft)}
                             </Text>
                         </View>
+                        <View style={styles.buttonContainer}>
+                            <Button
+                                mode="contained"
+                                onPress={handleSkip}
+                                style={[styles.button, { backgroundColor: theme.colors.error }]}
+                            >
+                                Überspringen
+                            </Button>
+                            <Button
+                                mode="contained"
+                                onPress={handleComplete}
+                                style={[styles.button, { backgroundColor: theme.colors.primary }]}
+                            >
+                                Abschließen
+                            </Button>
+                        </View>
+                        {currentActivity.localImageUri && (
+                            <Image
+                                source={{ uri: currentActivity.localImageUri }}
+                                style={styles.detailImage}
+                                resizeMode="cover"
+                            />
+                        )}
                     </Surface>
-
-                    <View style={styles.buttonContainer}>
-                        <Button
-                            mode="contained"
-                            onPress={handleSkip}
-                            style={[styles.button, { backgroundColor: theme.colors.error }]}
-                        >
-                            Überspringen
-                        </Button>
-                        <Button
-                            mode="contained"
-                            onPress={handleComplete}
-                            style={[styles.button, { backgroundColor: theme.colors.primary }]}
-                        >
-                            Abschließen
-                        </Button>
-                    </View>
                 </View>
             )}
 
@@ -301,6 +413,12 @@ const styles = StyleSheet.create({
     },
     button: {
         flex: 1,
+    },
+    detailImage: {
+        width: '100%',
+        height: 180,
+        borderRadius: 12,
+        marginTop: 16,
     },
     completedContainer: {
         flex: 1,
