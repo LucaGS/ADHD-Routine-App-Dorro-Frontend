@@ -1,7 +1,8 @@
 import { View, FlatList, Alert, StyleSheet, RefreshControl } from 'react-native';
-import { ActivityIndicator, IconButton, FAB, Snackbar, Button } from 'react-native-paper';
+import { ActivityIndicator, IconButton, FAB, Snackbar, Button, Text } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
-import { useState, useLayoutEffect, useCallback } from 'react';
+import { useState, useLayoutEffect, useCallback, useEffect, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackendUrl } from '../constants';
 import { getToken } from '../auth/tokenStorage';
@@ -13,6 +14,11 @@ import { EmptyState, ErrorBanner } from './ui';
 import WeekPlan from './WeekPlan';
 import { apiFetch } from '../lib/api';
 import { syncReminders } from '../lib/notifications';
+import { fetchWhileWaking } from '../lib/wakeFetch';
+
+// Zuletzt geladene Routinen, damit die Liste beim Öffnen sofort da ist,
+// auch wenn der Server erst aufwachen muss.
+const ROUTINES_CACHE_KEY = 'routines-cache';
 
 const MainScreen = ({ navigation }) => {
     const [routines, setRoutines] = useState([]);
@@ -24,6 +30,8 @@ const MainScreen = ({ navigation }) => {
     const [editingRoutine, setEditingRoutine] = useState(null);
     const [runs, setRuns] = useState([]);
     const [selectedDate, setSelectedDate] = useState(() => new Date());
+    const [waking, setWaking] = useState(false);
+    const inFlight = useRef(false);
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
 
@@ -57,7 +65,21 @@ const MainScreen = ({ navigation }) => {
         });
     }, [navigation, theme]);
 
+    // Gespeicherte Liste sofort zeigen, der Server-Abruf aktualisiert sie danach.
+    useEffect(() => {
+        AsyncStorage.getItem(ROUTINES_CACHE_KEY)
+            .then((saved) => {
+                const list = saved ? JSON.parse(saved) : null;
+                if (!Array.isArray(list)) return;
+                setRoutines((current) => (current.length ? current : list));
+                setLoading(false);
+            })
+            .catch(() => {});
+    }, []);
+
     const fetchRoutines = useCallback(async () => {
+        if (inFlight.current) return;
+        inFlight.current = true;
         try {
             const token = await getToken();
             if (!token) {
@@ -65,12 +87,16 @@ const MainScreen = ({ navigation }) => {
                 return;
             }
 
-            const response = await fetch(`${BackendUrl}/api/v1/Routine/all`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                }
-            });
+            const response = await fetchWhileWaking(
+                `${BackendUrl}/api/v1/Routine/all`,
+                {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                },
+                { onWaking: () => setWaking(true) }
+            );
 
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
@@ -80,10 +106,13 @@ const MainScreen = ({ navigation }) => {
             setRoutines(list);
             setError(null);
             syncReminders(list);
+            AsyncStorage.setItem(ROUTINES_CACHE_KEY, JSON.stringify(list)).catch(() => {});
         } catch (err) {
             console.error('Error fetching routines:', err);
             setError('Deine Routinen konnten nicht geladen werden.');
         } finally {
+            inFlight.current = false;
+            setWaking(false);
             setLoading(false);
             setRefreshing(false);
         }
@@ -178,6 +207,15 @@ const MainScreen = ({ navigation }) => {
         return (
             <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
                 <ActivityIndicator size="large" color={theme.colors.primary} />
+                {waking && (
+                    <Text
+                        variant="bodyMedium"
+                        style={[styles.wakingText, { color: theme.colors.onSurfaceVariant }]}
+                        accessibilityLiveRegion="polite"
+                    >
+                        Der Server wird gerade gestartet. Das dauert nach einer Pause bis zu einer Minute.
+                    </Text>
+                )}
             </View>
         );
     }
@@ -185,6 +223,15 @@ const MainScreen = ({ navigation }) => {
     return (
         <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
             <ErrorBanner message={error} onRetry={fetchRoutines} />
+            {waking && (
+                <Text
+                    variant="bodySmall"
+                    style={[styles.wakingBar, { color: theme.colors.onSurfaceVariant }]}
+                    accessibilityLiveRegion="polite"
+                >
+                    Server startet, deine Routinen werden gleich aktualisiert …
+                </Text>
+            )}
 
             <FlatList
                 data={routines}
@@ -303,6 +350,16 @@ const styles = StyleSheet.create({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
+        paddingHorizontal: 32,
+    },
+    wakingText: {
+        marginTop: 16,
+        textAlign: 'center',
+    },
+    wakingBar: {
+        textAlign: 'center',
+        paddingHorizontal: 16,
+        paddingTop: 8,
     },
     listContent: {
         paddingHorizontal: 16,
