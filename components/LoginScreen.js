@@ -4,6 +4,7 @@ import { Text, TextInput, Button, HelperText } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
+import { registerPushToken } from '../utils/pushToken';
 
 const LoginScreen = ({ navigation }) => {
   const { theme } = useTheme();
@@ -45,6 +46,7 @@ const LoginScreen = ({ navigation }) => {
       }
 
       await AsyncStorage.setItem('token', data.token);
+      registerPushToken(data.token);
       navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
     } catch (err) {
       console.error('Login error:', err);

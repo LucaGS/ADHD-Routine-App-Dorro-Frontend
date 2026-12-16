@@ -5,11 +5,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker } from './ui';
 import { validateActivity } from './ActivityAdder';
+import ActivityPhotoField from './ActivityPhotoField';
+import { buildActivityImagePath } from '../utils/activityImage';
 
 const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest }) => {
     const [name, setName] = useState(activity?.activity_name ?? '');
     const [description, setDescription] = useState(activity?.activity_description ?? '');
     const [duration, setDuration] = useState(String(activity?.duration ?? ''));
+    const [photo, setPhoto] = useState(
+        activity?.imageName ? { name: activity.imageName, uri: buildActivityImagePath(activity.imageName) } : null
+    );
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -29,7 +34,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 name: name.trim(),
                 description: description.trim(),
                 duration: parseInt(duration, 10),
-                position: activity.position ?? 1
+                position: activity.position ?? 1,
+                imgName: photo?.name ?? ''
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -50,7 +56,9 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 activity_name: payload.name,
                 activity_description: payload.description,
                 duration: payload.duration,
-                position: payload.position
+                position: payload.position,
+                imageName: payload.imgName || null,
+                localImageUri: buildActivityImagePath(payload.imgName || null)
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -91,6 +99,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 style={styles.input}
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
+            <ActivityPhotoField value={photo} onChange={setPhoto} />
         </FormDialog>
     );
 };

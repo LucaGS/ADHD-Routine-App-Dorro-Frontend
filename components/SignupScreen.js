@@ -4,6 +4,7 @@ import { TextInput, Button, HelperText } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
+import { registerPushToken } from '../utils/pushToken';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -60,6 +61,7 @@ const SignupScreen = ({ navigation }) => {
       }
 
       await AsyncStorage.setItem('token', data.token);
+      registerPushToken(data.token);
       navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
     } catch (err) {
       console.error('Registration error:', err);

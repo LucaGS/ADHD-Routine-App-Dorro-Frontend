@@ -10,6 +10,7 @@ import ActivityItem from './ActivityItem';
 import ActivityAdder from './ActivityAdder';
 import ActivityEditor from './ActivityEditor';
 import { useTheme } from '../context/ThemeContext';
+import { buildActivityImagePath } from '../utils/activityImage';
 
 const RoutineScreen = ({ route, navigation }) => {
     const { routineId, routineName } = route.params;
@@ -44,13 +45,18 @@ const RoutineScreen = ({ route, navigation }) => {
                 const data = await response.json();
                 // Map and sort activities so the list always reflects the persisted order
                 const mappedActivities = data
-                    .map(activity => ({
-                        id: activity.id,
-                        activity_name: activity.name,
-                        activity_description: activity.description,
-                        duration: activity.duration,
-                        position: activity.position
-                    }))
+                    .map(activity => {
+                        const imageName = activity.imageName ?? activity.imgName ?? activity.imageFileName ?? activity.image_file_name ?? activity.image ?? null;
+                        return ({
+                            id: activity.id,
+                            activity_name: activity.name,
+                            activity_description: activity.description,
+                            duration: activity.duration,
+                            position: activity.position,
+                            imageName,
+                            localImageUri: buildActivityImagePath(imageName),
+                        });
+                    })
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
                 setActivities(mappedActivities);
                 setError(null);

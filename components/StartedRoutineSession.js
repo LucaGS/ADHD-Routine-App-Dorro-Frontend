@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image } from 'react-native';
 import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Audio } from 'expo-av';
@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { EmptyState, ErrorBanner, formatMinutes } from './ui';
+import { buildActivityImagePath } from '../utils/activityImage';
 
 export const SOUND_SETTING_KEY = 'settings.sound';
 
@@ -28,8 +29,9 @@ const spokenTime = (totalSeconds) => {
 };
 
 // Der Fokus-Screen: immer nur ein Schritt, eine große Uhr, ein klarer
-// nächster Knopf. Läuft die Zeit ab, zählt die Uhr sichtbar weiter ins Plus,
-// statt einfach weiterzuspringen. So bleibt die Kontrolle bei dir.
+// nächster Knopf. Läuft die Zeit ab, ertönt ein Ton und es geht automatisch
+// zum nächsten Schritt. Die Uhr rechnet über Zeitstempel, läuft also auch
+// richtig weiter, wenn die App kurz im Hintergrund war.
 const StartedRoutineSession = ({ route, navigation }) => {
     const { routineId } = route.params || {};
     const { theme } = useTheme();
@@ -79,6 +81,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     description: activity.description,
                     duration: Number(activity.duration) || 0,
                     position: activity.position,
+                    imageUri: buildActivityImagePath(
+                        activity.imageName ?? activity.imgName ?? activity.image_file_name ?? activity.image ?? null
+                    ),
                 }))
                 .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
             setActivities(mapped);
@@ -151,9 +156,10 @@ const StartedRoutineSession = ({ route, navigation }) => {
             playSound();
         }
         if (!endPlayedRef.current && remainingMs <= 0) {
+            // Zeit um: Ton, dann automatisch zum nächsten Schritt.
             endPlayedRef.current = true;
             playSound();
-            AccessibilityInfo.announceForAccessibility(`Zeit für ${current?.name} ist um.`);
+            goToStep(index + 1);
         }
     }, [elapsedMs, durationMs, remainingMs, hasTimer, finished]);
 
@@ -315,6 +321,14 @@ const StartedRoutineSession = ({ route, navigation }) => {
                         {current.description}
                     </Text>
                 )}
+                {!!current.imageUri && (
+                    <Image
+                        source={{ uri: current.imageUri }}
+                        style={styles.activityImage}
+                        resizeMode="cover"
+                        accessible={false}
+                    />
+                )}
 
                 {hasTimer ? (
                     <View style={styles.timerBlock}>
@@ -443,6 +457,13 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         fontWeight: '700',
         marginBottom: 8,
+    },
+    activityImage: {
+        width: '100%',
+        maxWidth: 420,
+        height: 180,
+        borderRadius: 16,
+        marginTop: 20,
     },
     timerBlock: {
         alignItems: 'center',

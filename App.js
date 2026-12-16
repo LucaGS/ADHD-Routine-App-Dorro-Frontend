@@ -13,9 +13,18 @@ import RoutineScreen from './components/RoutineScreen';
 import StartedRoutineSession from './components/StartedRoutineSession';
 import SettingsScreen from './components/SettingsScreen';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import messaging from '@react-native-firebase/messaging';
-import { BackendUrl } from './constants';
+import * as Notifications from 'expo-notifications';
+import { registerPushToken } from './utils/pushToken';
 const Stack = createStackNavigator();
+
+// Foreground-Verhalten der Notifications
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 const AppContent = () => {
   const [initialRoute, setInitialRoute] = useState('Welcome');
@@ -25,50 +34,17 @@ const AppContent = () => {
   // Angemeldete Nutzer landen direkt bei ihren Routinen.
   useEffect(() => {
     AsyncStorage.getItem('token')
-      .then((token) => setInitialRoute(token ? 'Main' : 'Welcome'))
+      .then((token) => {
+        setInitialRoute(token ? 'Main' : 'Welcome');
+        // Push-Token im Hintergrund registrieren, ohne den Start zu blockieren.
+        if (token) registerPushToken(token);
+      })
       .catch(() => setInitialRoute('Welcome'))
       .finally(() => setLoading(false));
   }, []);
 
 
  
-  useEffect(() => {
-  const setupPush = async () => {
-    try {
-      // 1. Token direkt von Firebase holen
-      await messaging().registerDeviceForRemoteMessages();
-      const authStatus = await messaging().requestPermission();
-      
-      if (authStatus === messaging.AuthorizationStatus.AUTHORIZED) {
-        const token = await messaging().getToken();
-        console.log('Aktueller FCM Token:', token);
-
-        // 2. Auth-Token aus dem Speicher holen
-        const userAuthToken = await AsyncStorage.getItem('token');
-
-        // 3. Wenn beides da ist, sofort ans Backend senden
-        if (userAuthToken && token) {
-          const response = await fetch(`${BackendUrl}/api/v1/auth/DeviceToken`, {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${userAuthToken}`,
-              'Content-Type': 'application/json'   
-            },
-            body: JSON.stringify(token) // Wir senden es als JSON-String
-          });
-
-          if (response.ok) {
-            console.log("Token erfolgreich synchronisiert!");
-          }
-        }
-      }
-    } catch (err) {
-      console.error('Push Setup Fehler:', err);
-    }
-  };
-
-  setupPush();
-}, []);
 
   if (loading) {
     return (

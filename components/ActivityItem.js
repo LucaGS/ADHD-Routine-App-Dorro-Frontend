@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable, Image } from 'react-native';
 import { Text, IconButton, Menu, Icon } from 'react-native-paper';
 import { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { useTheme } from '../context/ThemeContext';
@@ -49,6 +49,10 @@ const ActivityItem = ({ item, drag, isActive, index, onEdit, onDelete }) => {
                         {step}
                     </Text>
                 </View>
+
+                {!!item.localImageUri && (
+                    <Image source={{ uri: item.localImageUri }} style={styles.thumb} accessible={false} />
+                )}
 
                 <View style={styles.text}>
                     <Text variant="titleMedium" style={{ color: theme.colors.onSurface }} numberOfLines={2}>
@@ -125,6 +129,12 @@ const styles = StyleSheet.create({
         borderRadius: 14,
         alignItems: 'center',
         justifyContent: 'center',
+        marginRight: 12,
+    },
+    thumb: {
+        width: 44,
+        height: 44,
+        borderRadius: 8,
         marginRight: 12,
     },
     text: {
