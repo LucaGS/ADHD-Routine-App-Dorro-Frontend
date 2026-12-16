@@ -3,7 +3,7 @@ import { StyleSheet, View, Alert } from 'react-native';
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, Text, ActivityIndicator } from 'react-native-paper';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
@@ -33,10 +33,9 @@ const AppContent = () => {
       
       if (authStatus === messaging.AuthorizationStatus.AUTHORIZED) {
         const token = await messaging().getToken();
-        console.log('Aktueller FCM Token:', token);
 
         // 2. Auth-Token aus dem Speicher holen
-        const userAuthToken = await AsyncStorage.getItem('token');
+        const userAuthToken = await getToken();
 
         // 3. Wenn beides da ist, sofort ans Backend senden
         if (userAuthToken && token) {

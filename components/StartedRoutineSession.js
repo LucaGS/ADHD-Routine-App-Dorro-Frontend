@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Text, Button, Surface, ProgressBar, ActivityIndicator, useTheme } from 'react-native-paper';
 import { BackendUrl } from '../constants';
 import { Audio } from 'expo-av';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 //implement https://www.npmjs.com/package/react-native-sound
 
 const formatTime = (seconds) => {
@@ -69,7 +69,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }

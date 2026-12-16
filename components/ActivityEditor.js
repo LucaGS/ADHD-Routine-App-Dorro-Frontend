@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
 import { Text, TextInput, Button, Surface, Portal, Modal } from 'react-native-paper';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 
@@ -28,7 +28,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onActivityDelete
         setError(null);
 
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }
@@ -85,7 +85,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onActivityDelete
         setError(null);
 
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }

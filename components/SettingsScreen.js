@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { Text, Surface, List, Switch, Divider, Button, useTheme } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logout } from '../auth/tokenStorage';
 import { useTheme as useCustomTheme } from '../context/ThemeContext';
 
 const SettingsScreen = ({ navigation }) => {
@@ -14,8 +15,8 @@ const SettingsScreen = ({ navigation }) => {
         try {
             // Reset theme to light mode
             await AsyncStorage.setItem('themePreference', 'light');
-            // Remove token
-            await AsyncStorage.removeItem('token');
+            // Am Server abmelden und Token lokal löschen
+            await logout();
             // Navigate to welcome screen
             navigation.reset({
                 index: 0,

@@ -12,7 +12,7 @@ import {
     Modal
 } from 'react-native';
 import { BackendUrl } from '../constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import { Ionicons } from '@expo/vector-icons';
 
 const { height } = Dimensions.get('window');
@@ -28,7 +28,7 @@ const RoutineAdder = ({ onClose, onRoutineAdded }) => {
         }
 
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('Kein Authentifizierungstoken gefunden');
             }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, TextInput, Button, Surface } from 'react-native-paper';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import 'react-native-gesture-handler';
 
@@ -31,8 +31,7 @@ const LoginScreen = ({ navigation }) => {
       const data = await response.json();
       
       if (data.token) {
-        await AsyncStorage.setItem('token', data.token);
-        console.log('Token saved successfully: ', data.token);
+        await setToken(data.token);
         
         navigation.reset({
           index: 0,
