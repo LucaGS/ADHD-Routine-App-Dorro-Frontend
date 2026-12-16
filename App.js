@@ -5,6 +5,9 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { getToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, Text, ActivityIndicator } from 'react-native-paper';
+import * as Notifications from 'expo-notifications';
+
+// Deine Komponenten
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
 import MainScreen from './components/MainScreen';
@@ -12,60 +15,61 @@ import SignupScreen from './components/SignupScreen';
 import RoutineScreen from './components/RoutineScreen';
 import StartedRoutineSession from './components/StartedRoutineSession';
 import SettingsScreen from './components/SettingsScreen';
+
+// Kontext & Konstanten
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import messaging from '@react-native-firebase/messaging';
 import { BackendUrl } from './constants';
+import { registerPushToken } from './utils/pushToken';
+
+// Foreground-Behaviour der Notifications definieren
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
 const AppContent = () => {
   const Stack = createStackNavigator();
   const [initialRoute, setInitialRoute] = useState('Welcome');
   const [loading, setLoading] = useState(true);
   const { theme } = useTheme();
-  const [deviceToken ,setDeviceToken] = useState('Test');
 
-
- 
   useEffect(() => {
-  const setupPush = async () => {
-    try {
-      // 1. Token direkt von Firebase holen
-      await messaging().registerDeviceForRemoteMessages();
-      const authStatus = await messaging().requestPermission();
-      
-      if (authStatus === messaging.AuthorizationStatus.AUTHORIZED) {
-        const token = await messaging().getToken();
+    const initializeApp = async () => {
+      try {
+        console.log('--- Initialisierung startet ---');
 
-        // 2. Auth-Token aus dem Speicher holen
-        const userAuthToken = await getToken();
-
-        // 3. Wenn beides da ist, sofort ans Backend senden
-        if (userAuthToken && token) {
-          const response = await fetch(`${BackendUrl}/api/v1/auth/DeviceToken`, {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${userAuthToken}`,
-              'Content-Type': 'application/json'   
-            },
-            body: JSON.stringify(token) // Wir senden es als JSON-String
-          });
-
-          if (response.ok) {
-            console.log("Token erfolgreich synchronisiert!");
-          }
+        // 1. Authentifizierung prüfen (Initial Route festlegen)
+        const userToken = await getToken();
+        if (userToken) {
+          console.log('User-Token gefunden');
+          setInitialRoute('Main');
+        } else {
+          console.log('Kein User-Token gefunden');
         }
-      }
-    } catch (err) {
-      console.error('Push Setup Fehler:', err);
-    }
-  };
 
-  setupPush();
-}, []);
+        // 2. Expo Push Token registrieren (nur wenn User eingeloggt)
+        if (userToken) {
+          await registerPushToken(userToken);
+        }
+      } catch (err) {
+        console.error('Initialisierungsfehler:', err);
+        Alert.alert("Fehler", "App konnte nicht vollständig initialisiert werden.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initializeApp();
+  }, []);
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.loadingText}>Loading...</Text>
+        <ActivityIndicator size="large" color={theme?.colors?.primary || '#6200ee'} />
+        <Text style={styles.loadingText}>Lade App-Daten...</Text>
       </View>
     );
   }
@@ -103,7 +107,7 @@ const AppContent = () => {
           <Stack.Screen 
             name="Main" 
             component={MainScreen} 
-            options={{ headerShown: true }}
+            options={{ headerShown: true, title: 'Deine Routinen' }}
           />
           <Stack.Screen 
             name="Routine" 
@@ -114,18 +118,17 @@ const AppContent = () => {
             name="StartedRoutineSession" 
             component={StartedRoutineSession}
             options={({ route }) => ({ 
-              title: route.params?.routineName || 'Session'
+              title: route.params?.routineName || 'Session läuft'
             })}
           />
           <Stack.Screen 
             name="Settings" 
             component={SettingsScreen}
-            options={{ 
-              title: 'Einstellungen'
-            }}
+            options={{ title: 'Einstellungen' }}
           />
         </Stack.Navigator>
       </NavigationContainer>
+      <StatusBar style="auto" />
     </PaperProvider>
   );
 };
@@ -147,5 +150,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 10,
+    fontSize: 16,
+    color: '#666',
   },
-});
+}); 

@@ -18,7 +18,10 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSUserNotificationUsageDescription": "Wir senden dir Erinnerungen für deine Routinen."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -53,6 +56,13 @@
           "android": {
             "googleServicesFile": "./google-services.json"
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FF8A00"
         }
       ]
     ]

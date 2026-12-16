@@ -4,6 +4,7 @@ import { Text, TextInput, Button, Surface } from 'react-native-paper';
 import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import 'react-native-gesture-handler';
+import { registerPushToken } from '../utils/pushToken';
 
 const LoginScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
@@ -32,6 +33,8 @@ const LoginScreen = ({ navigation }) => {
       
       if (data.token) {
         await setToken(data.token);
+        // Nach erfolgreichem Login Push-Token registrieren
+        registerPushToken(data.token);
         
         navigation.reset({
           index: 0,
