@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
-import React, { useEffect, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Provider as PaperProvider, ActivityIndicator } from 'react-native-paper';
@@ -12,19 +12,16 @@ import SignupScreen from './components/SignupScreen';
 import RoutineScreen from './components/RoutineScreen';
 import StartedRoutineSession from './components/StartedRoutineSession';
 import SettingsScreen from './components/SettingsScreen';
+import TemplatesScreen from './components/TemplatesScreen';
+import HistoryScreen from './components/HistoryScreen';
+import RewardsScreen from './components/RewardsScreen';
+import { addResponseListener, getLastResponse, routineFromResponse } from './lib/notifications';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import * as Notifications from 'expo-notifications';
 import { registerPushToken } from './utils/pushToken';
 const Stack = createStackNavigator();
+const navigationRef = createNavigationContainerRef();
 
-// Foreground-Verhalten der Notifications
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+// Das Foreground-Verhalten der Notifications legt lib/notifications.js fest.
 
 const AppContent = () => {
   const [initialRoute, setInitialRoute] = useState('Welcome');
@@ -46,6 +43,39 @@ const AppContent = () => {
 
  
 
+  // Tipp auf eine Routine-Erinnerung startet die Routine direkt.
+  const pendingRoutineRef = useRef(null);
+  const openRoutineFromNotification = async (response) => {
+    const routine = routineFromResponse(response);
+    if (!routine) return;
+    const token = await AsyncStorage.getItem('token');
+    if (!token) return;
+    if (!navigationRef.isReady()) {
+      pendingRoutineRef.current = routine;
+      return;
+    }
+    navigationRef.navigate('StartedRoutineSession', {
+      routineId: routine.id,
+      routineName: routine.name,
+      routine,
+    });
+  };
+
+  useEffect(() => {
+    getLastResponse()
+      .then((response) => response && openRoutineFromNotification(response))
+      .catch(() => {});
+    const subscription = addResponseListener(openRoutineFromNotification);
+    return () => subscription.remove();
+  }, []);
+
+  const handleNavigationReady = () => {
+    const routine = pendingRoutineRef.current;
+    if (!routine) return;
+    pendingRoutineRef.current = null;
+    navigationRef.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+  };
+
   if (loading) {
     return (
       <View style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}>
@@ -57,7 +87,7 @@ const AppContent = () => {
   return (
     <PaperProvider theme={theme}>
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer theme={navigationTheme} ref={navigationRef} onReady={handleNavigationReady}>
         <Stack.Navigator
           initialRouteName={initialRoute}
           screenOptions={{
@@ -93,6 +123,9 @@ const AppContent = () => {
             })}
           />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Einstellungen' }} />
+          <Stack.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Vorlagen' }} />
+          <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'Verlauf & Erfolge' }} />
+          <Stack.Screen name="Rewards" component={RewardsScreen} options={{ title: 'Belohnungen' }} />
         </Stack.Navigator>
       </NavigationContainer>
     </PaperProvider>

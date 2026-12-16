@@ -4,6 +4,8 @@ import { TextInput } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker } from './ui';
+import { IconPicker } from './pickers';
+import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
 import ActivityPhotoField from './ActivityPhotoField';
 import { buildActivityImagePath } from '../utils/activityImage';
@@ -15,6 +17,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
     const [photo, setPhoto] = useState(
         activity?.imageName ? { name: activity.imageName, uri: buildActivityImagePath(activity.imageName) } : null
     );
+    const [icon, setIcon] = useState(activity?.activity_icon ?? '');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -35,7 +38,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 description: description.trim(),
                 duration: parseInt(duration, 10),
                 position: activity.position ?? 1,
-                imgName: photo?.name ?? ''
+                imgName: photo?.name ?? '',
+                icon
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -58,7 +62,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 duration: payload.duration,
                 position: payload.position,
                 imageName: payload.imgName || null,
-                localImageUri: buildActivityImagePath(payload.imgName || null)
+                localImageUri: buildActivityImagePath(payload.imgName || null),
+                activity_icon: icon || null
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -100,6 +105,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
+            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" />
         </FormDialog>
     );
 };

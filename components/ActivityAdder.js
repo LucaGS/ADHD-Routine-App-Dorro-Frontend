@@ -5,6 +5,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker } from './ui';
 import ActivityPhotoField from './ActivityPhotoField';
+import { IconPicker } from './pickers';
+import { ACTIVITY_ICONS } from '../lib/appearance';
 
 export const validateActivity = (name, duration) => {
     if (!name.trim()) return 'Gib der Aktivität einen Namen.';
@@ -19,6 +21,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
     const [description, setDescription] = useState('');
     const [duration, setDuration] = useState('5');
     const [photo, setPhoto] = useState(null);
+    const [icon, setIcon] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -45,7 +48,8 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                     description: description.trim(),
                     duration: parseInt(duration, 10),
                     position: currentActivityCount + 1,
-                    imgName: photo?.name ?? ''
+                    imgName: photo?.name ?? '',
+                    icon
                 })
             });
 
@@ -95,6 +99,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
+            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" />
         </FormDialog>
     );
 };

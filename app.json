@@ -29,7 +29,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.lucags.Dorroo",
-      "googleServicesFile": "./google-services.json" 
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -55,7 +55,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#FF8A00"
+          "color": "#0F766E"
         }
       ]
     ]

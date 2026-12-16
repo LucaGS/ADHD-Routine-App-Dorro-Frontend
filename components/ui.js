@@ -4,7 +4,7 @@ import { Text, Button, Icon, Portal, Dialog, HelperText, Chip, TextInput } from 
 import { useTheme } from '../context/ThemeContext';
 
 // Leerer Zustand: sagt, was hier hingehört, und bietet den nächsten Schritt an.
-export const EmptyState = ({ icon, title, message, actionLabel, onAction }) => {
+export const EmptyState = ({ icon, title, message, actionLabel, onAction, secondaryLabel, onSecondary }) => {
     const { theme } = useTheme();
     return (
         <View style={styles.empty}>
@@ -22,6 +22,11 @@ export const EmptyState = ({ icon, title, message, actionLabel, onAction }) => {
             {!!actionLabel && (
                 <Button mode="contained" icon="plus" onPress={onAction} contentStyle={styles.tall}>
                     {actionLabel}
+                </Button>
+            )}
+            {!!secondaryLabel && (
+                <Button mode="text" onPress={onSecondary} contentStyle={styles.tall} style={styles.secondary}>
+                    {secondaryLabel}
                 </Button>
             )}
         </View>
@@ -194,6 +199,9 @@ const styles = StyleSheet.create({
     },
     tall: {
         minHeight: 48,
+    },
+    secondary: {
+        marginTop: 8,
     },
     banner: {
         flexDirection: 'row',

@@ -13,7 +13,7 @@ import { useTheme } from '../context/ThemeContext';
 import { buildActivityImagePath } from '../utils/activityImage';
 
 const RoutineScreen = ({ route, navigation }) => {
-    const { routineId, routineName } = route.params;
+    const { routineId, routineName, routine } = route.params;
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -55,6 +55,7 @@ const RoutineScreen = ({ route, navigation }) => {
                             position: activity.position,
                             imageName,
                             localImageUri: buildActivityImagePath(imageName),
+                            activity_icon: activity.icon,
                         });
                     })
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
@@ -164,7 +165,7 @@ const RoutineScreen = ({ route, navigation }) => {
     };
 
     const totalMinutes = activities.reduce((sum, a) => sum + (Number(a.duration) || 0), 0);
-    const startSession = () => navigation.navigate('StartedRoutineSession', { routineId, routineName });
+    const startSession = () => navigation.navigate('StartedRoutineSession', { routineId, routineName, routine });
 
     if (loading) {
         return (

@@ -45,9 +45,13 @@ const ActivityItem = ({ item, drag, isActive, index, onEdit, onDelete }) => {
                 </Pressable>
 
                 <View style={[styles.step, { backgroundColor: theme.colors.secondaryContainer }]}>
-                    <Text variant="labelLarge" style={{ color: theme.colors.onSecondaryContainer }}>
-                        {step}
-                    </Text>
+                    {item.activity_icon ? (
+                        <Text style={styles.stepIcon}>{item.activity_icon}</Text>
+                    ) : (
+                        <Text variant="labelLarge" style={{ color: theme.colors.onSecondaryContainer }}>
+                            {step}
+                        </Text>
+                    )}
                 </View>
 
                 {!!item.localImageUri && (
@@ -101,6 +105,9 @@ const ActivityItem = ({ item, drag, isActive, index, onEdit, onDelete }) => {
 };
 
 const styles = StyleSheet.create({
+    stepIcon: {
+        fontSize: 18,
+    },
     card: {
         flexDirection: 'row',
         alignItems: 'center',
