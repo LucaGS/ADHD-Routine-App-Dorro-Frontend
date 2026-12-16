@@ -34,3 +34,7 @@ yarn-error.*
 
 # typescript
 *.tsbuildinfo
+
+# Release-Schlüssel nie committen
+*.keystore
+!android/app/debug.keystore
