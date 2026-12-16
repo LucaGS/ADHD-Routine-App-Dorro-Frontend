@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
-import { Text, Surface, ActivityIndicator, FAB } from 'react-native-paper';
+import { Text, ActivityIndicator, Button, Snackbar } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { BackendUrl } from '../constants';
 import { getToken } from '../auth/tokenStorage';
 import DraggableFlatList from 'react-native-draggable-flatlist';
@@ -11,20 +13,21 @@ import { useTheme } from '../context/ThemeContext';
 import { buildActivityImagePath } from '../utils/activityImage';
 
 const RoutineScreen = ({ route, navigation }) => {
-    const { routineId, routineName } = route.params;
+    const { routineId, routineName, routine } = route.params;
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [showActivityAdder, setShowActivityAdder] = useState(false);
     const [editingActivity, setEditingActivity] = useState(null);
+    const [snackbar, setSnackbar] = useState(null);
     const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
 
     useEffect(() => {
         fetchActivities();
     }, [routineId]);
 
     const fetchActivities = async () => {
-        setLoading(true);
         try {
             const token = await getToken();
             if (!token) {
@@ -52,23 +55,26 @@ const RoutineScreen = ({ route, navigation }) => {
                             position: activity.position,
                             imageName,
                             localImageUri: buildActivityImagePath(imageName),
+                            activity_icon: activity.icon,
                         });
                     })
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
                 setActivities(mappedActivities);
                 setError(null);
             } else {
-                const errorText = await response.text();
-                setError('Error fetching activities: ' + errorText);
+                throw new Error(`HTTP ${response.status}`);
             }
-        } catch (error) {
-            setError('Error fetching activities: ' + error.message);
+        } catch (err) {
+            console.error('Error fetching activities:', err);
+            setError('Die Aktivitäten konnten nicht geladen werden.');
         } finally {
             setLoading(false);
         }
     };
 
-    const handleDragEnd = async ({ data }) => {
+    const handleDragEnd = async ({ data, from, to }) => {
+        if (from === to) return;
+        const previous = activities;
         // Keep UI and backend in sync with 1-based positions
         const updatedActivities = data.map((item, index) => ({
             ...item,
@@ -86,7 +92,6 @@ const RoutineScreen = ({ route, navigation }) => {
             if (!token) {
                 throw new Error('No authentication token found');
             }
-            console.log(positionChangeRequest);
             const response = await fetch(`${BackendUrl}/api/v1/Activity/UpdateActivityOrder`, {
                 method: 'POST',
                 headers: {
@@ -99,19 +104,20 @@ const RoutineScreen = ({ route, navigation }) => {
             if (!response.ok) {
                 throw new Error('Failed to update activity positions');
             }
-        } catch (error) {
-            console.error('Error updating activity positions:', error);
-            // Optionally show an error message to the user
+        } catch (err) {
+            console.error('Error updating activity positions:', err);
+            setActivities(previous);
+            setSnackbar('Die neue Reihenfolge konnte nicht gespeichert werden.');
         }
     };
 
     const confirmDeleteActivity = (activity) => {
         Alert.alert(
-            'Aktivitaet loeschen',
-            `"${activity.activity_name}" wirklich entfernen?`,
+            `„${activity.activity_name}“ löschen?`,
+            'Die Aktivität wird aus dieser Routine entfernt.',
             [
                 { text: 'Abbrechen', style: 'cancel' },
-                { text: 'Loeschen', style: 'destructive', onPress: () => handleDeleteActivity(activity.id) }
+                { text: 'Löschen', style: 'destructive', onPress: () => handleDeleteActivity(activity.id) }
             ]
         );
     };
@@ -139,12 +145,11 @@ const RoutineScreen = ({ route, navigation }) => {
                     setEditingActivity(null);
                 }
             } else {
-                const errorText = await response.text();
-                throw new Error(errorText || 'Failed to delete activity');
+                throw new Error(`HTTP ${response.status}`);
             }
-        } catch (error) {
-            console.error('Error deleting activity:', error);
-            setError('Error deleting activity: ' + error.message);
+        } catch (err) {
+            console.error('Error deleting activity:', err);
+            setSnackbar('Die Aktivität konnte nicht gelöscht werden. Versuche es erneut.');
         }
     };
 
@@ -159,66 +164,94 @@ const RoutineScreen = ({ route, navigation }) => {
         setEditingActivity(null);
     };
 
-    const handleActivityDeleted = (deletedId) => {
-        setActivities(prev => prev.filter(activity => activity.id !== deletedId));
-        setEditingActivity(null);
-    };
+    const totalMinutes = activities.reduce((sum, a) => sum + (Number(a.duration) || 0), 0);
+    const startSession = () => navigation.navigate('StartedRoutineSession', { routineId, routineName, routine });
+
+    if (loading) {
+        return (
+            <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+                <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+        );
+    }
+
+    const hasActivities = activities.length > 0;
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <Surface style={[styles.header, { backgroundColor: theme.colors.surface }]}>
-                <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>
-                    {routineName}
-                </Text>
-            </Surface>
+            <ErrorBanner message={error} onRetry={fetchActivities} />
 
-            {error && <Text style={[styles.error, { color: theme.colors.error }]}>{error}</Text>}
-
-            {loading ? (
-                <ActivityIndicator size="large" style={{ marginTop: 20 }} />
+            {hasActivities ? (
+                <DraggableFlatList
+                    data={activities}
+                    keyExtractor={(item) => item.id.toString()}
+                    renderItem={({ item, drag, isActive, getIndex }) => (
+                        <ActivityItem
+                            item={item}
+                            drag={drag}
+                            isActive={isActive}
+                            index={getIndex?.()}
+                            onDelete={confirmDeleteActivity}
+                            onEdit={handleEditActivity}
+                        />
+                    )}
+                    activationDistance={8}
+                    onDragEnd={handleDragEnd}
+                    ListHeaderComponent={
+                        <Text variant="labelLarge" style={[styles.summary, { color: theme.colors.onSurfaceVariant }]}>
+                            {activities.length} {activities.length === 1 ? 'Schritt' : 'Schritte'} · {formatMinutes(totalMinutes)}
+                        </Text>
+                    }
+                    ListFooterComponent={
+                        <Button
+                            icon="plus"
+                            mode="text"
+                            onPress={() => setShowActivityAdder(true)}
+                            contentStyle={styles.addContent}
+                            style={styles.addButton}
+                        >
+                            Aktivität hinzufügen
+                        </Button>
+                    }
+                    containerStyle={styles.listContainer}
+                    contentContainerStyle={styles.listContent}
+                />
             ) : (
-                <View style={styles.content}>
-                    <DraggableFlatList
-                        data={activities}
-                        keyExtractor={(item) => item.id.toString()}
-                        renderItem={({ item, drag, isActive, index }) => (
-                            <ActivityItem
-                                item={item}
-                                drag={drag}
-                                isActive={isActive}
-                                index={index}
-                                onDelete={confirmDeleteActivity}
-                                onEdit={handleEditActivity}
-                            />
-                        )}
-                        activationDistance={8}
-                        ListHeaderComponent={() => (
-                            <Text style={[styles.hint, { color: theme.colors.onSurfaceVariant }]}>
-                                Zum Umordnen einfach am Griff ziehen oder kurz halten und verschieben.
-                            </Text>
-                        )}
-                        onDragEnd={handleDragEnd}
-                        ListFooterComponent={() => (
-                            <View style={styles.fabContainer}>
-                                <FAB
-                                    icon="plus"
-                                    style={[styles.fab, { backgroundColor: theme.colors.primary }]}
-                                    onPress={() => setShowActivityAdder(true)}
-                                    label=""
-                                />
-                                <FAB
-                                    icon="play"
-                                    style={[styles.fab, { backgroundColor: '#4CAF50' }]}
-                                    onPress={() => navigation.navigate('StartedRoutineSession', { routineId, routineName })}
-                                    label=""
-                                />
-                            </View>
-                        )}
-                        contentContainerStyle={styles.listContent}
+                !error && (
+                    <EmptyState
+                        icon="format-list-numbered"
+                        title="Noch keine Schritte"
+                        message="Teile die Routine in kleine Aktivitäten mit fester Dauer auf. Die App führt dich dann nacheinander durch."
+                        actionLabel="Erste Aktivität hinzufügen"
+                        onAction={() => setShowActivityAdder(true)}
                     />
+                )
+            )}
+
+            {hasActivities && (
+                <View
+                    style={[
+                        styles.bottomBar,
+                        {
+                            backgroundColor: theme.colors.background,
+                            borderTopColor: theme.colors.outlineVariant,
+                            paddingBottom: 12 + insets.bottom,
+                        },
+                    ]}
+                >
+                    <Button
+                        mode="contained"
+                        icon="play"
+                        onPress={startSession}
+                        contentStyle={styles.startContent}
+                        labelStyle={styles.startLabel}
+                        style={styles.startButton}
+                    >
+                        Routine starten
+                    </Button>
                 </View>
             )}
-    
+
             {showActivityAdder && (
                 <ActivityAdder
                     routineId={routineId}
@@ -233,9 +266,17 @@ const RoutineScreen = ({ route, navigation }) => {
                     activity={editingActivity}
                     onClose={() => setEditingActivity(null)}
                     onActivityUpdated={handleActivityUpdated}
-                    onActivityDeleted={handleActivityDeleted}
+                    onDeleteRequest={() => {
+                        const activity = editingActivity;
+                        setEditingActivity(null);
+                        confirmDeleteActivity(activity);
+                    }}
                 />
             )}
+
+            <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3500}>
+                {snackbar}
+            </Snackbar>
         </View>
     );
 };
@@ -244,33 +285,48 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
-    header: {
-        padding: 20,
-        elevation: 4,
-    },
-    content: {
+    center: {
         flex: 1,
-        padding: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    listContainer: {
+        flex: 1,
     },
     listContent: {
-        paddingBottom: 20,
+        paddingHorizontal: 16,
+        paddingTop: 4,
+        paddingBottom: 24,
+        width: '100%',
+        maxWidth: 720,
+        alignSelf: 'center',
     },
-    hint: {
+    summary: {
         marginBottom: 12,
-        marginHorizontal: 4,
+        marginLeft: 4,
     },
-    error: {
-        margin: 20,
+    addButton: {
+        alignSelf: 'flex-start',
+        marginTop: 4,
     },
-    fabContainer: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        gap: 20,
-        marginTop: 20,
-        marginBottom: 20,
+    addContent: {
+        minHeight: 48,
     },
-    fab: {
-        borderRadius: 30,
+    bottomBar: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    startButton: {
+        width: '100%',
+        maxWidth: 720,
+        alignSelf: 'center',
+    },
+    startContent: {
+        minHeight: 56,
+    },
+    startLabel: {
+        fontSize: 17,
     },
 });
 

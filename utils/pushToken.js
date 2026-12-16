@@ -73,7 +73,7 @@ export const registerPushToken = async (jwt) => {
     // Immer frischen Token holen
     let token = await getFreshToken();
     if (!token.startsWith('ExpoPushToken[')) {
-      console.warn('Unerwartetes Token-Präfix, Token wird nicht gesendet:', token);
+      console.warn('Unerwartetes Token-Präfix, Token wird nicht gesendet.');
       return null;
     }
 
@@ -83,7 +83,7 @@ export const registerPushToken = async (jwt) => {
       console.warn('Backend 400 erhalten, hole neuen Token und versuche erneut ...');
       token = await getFreshToken();
       if (!token.startsWith('ExpoPushToken[')) {
-        console.warn('Unerwartetes Token-Präfix beim Retry, Token wird nicht gesendet:', token);
+        console.warn('Unerwartetes Token-Präfix beim Retry, Token wird nicht gesendet.');
         return null;
       }
       response = await sendToken(token);
