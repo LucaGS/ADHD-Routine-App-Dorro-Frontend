@@ -3,7 +3,7 @@ import { View, StyleSheet, AppState, Image } from 'react-native';
 import { Text, Button, Surface, ProgressBar, ActivityIndicator, useTheme } from 'react-native-paper';
 import { BackendUrl } from '../constants';
 import { Audio } from 'expo-av';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import { buildActivityImagePath } from '../utils/activityImage';
 //implement https://www.npmjs.com/package/react-native-sound
 
@@ -130,7 +130,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }

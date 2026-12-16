@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
 import { Text, Surface, ActivityIndicator, FAB } from 'react-native-paper';
 import { BackendUrl } from '../constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import ActivityItem from './ActivityItem';
 import ActivityAdder from './ActivityAdder';
@@ -26,7 +26,7 @@ const RoutineScreen = ({ route, navigation }) => {
     const fetchActivities = async () => {
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }
@@ -82,7 +82,7 @@ const RoutineScreen = ({ route, navigation }) => {
         }));
         
         try{
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }
@@ -118,7 +118,7 @@ const RoutineScreen = ({ route, navigation }) => {
 
     const handleDeleteActivity = async (activityId) => {
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }

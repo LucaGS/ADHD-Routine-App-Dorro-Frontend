@@ -3,7 +3,7 @@ import { Text, Surface, ActivityIndicator, IconButton, FAB } from 'react-native-
 import { useState, useEffect } from 'react';
 import LogoutButton from './LogoutButton';
 import { BackendUrl } from '../constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import RoutineItem from './RoutineItem';
 import RoutineAdder from './RoutineAdder';
 import { useTheme } from '../context/ThemeContext';
@@ -20,7 +20,7 @@ const MainScreen = ({ navigation }) => {
     const fetchRoutines = async () => {
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }
@@ -74,7 +74,7 @@ const MainScreen = ({ navigation }) => {
 
     const deleteRoutine = async (routineId) => {
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('Kein Authentifizierungstoken gefunden');
             }

@@ -3,7 +3,7 @@ import { StyleSheet, View, Alert } from 'react-native';
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, Text, ActivityIndicator } from 'react-native-paper';
 import * as Notifications from 'expo-notifications';
 
@@ -42,7 +42,7 @@ const AppContent = () => {
         console.log('--- Initialisierung startet ---');
 
         // 1. Authentifizierung prüfen (Initial Route festlegen)
-        const userToken = await AsyncStorage.getItem('token');
+        const userToken = await getToken();
         if (userToken) {
           console.log('User-Token gefunden');
           setInitialRoute('Main');

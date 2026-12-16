@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Image, TouchableOpacity, Alert, Platform } from 'react-native';
 import { Text, TextInput, Button, Surface, Portal, Modal, ActivityIndicator as PaperSpinner } from 'react-native-paper';
 import { BackendUrl } from '../constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
 import * as ImagePicker from 'expo-image-picker';
 import { saveCameraAssetAsActivityImage } from '../utils/activityImage';
@@ -37,7 +37,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
         setError(null);
 
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('No authentication token found');
             }

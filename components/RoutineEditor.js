@@ -10,7 +10,7 @@ import {
     Dimensions,
     Modal
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '../auth/tokenStorage';
 import { Ionicons } from '@expo/vector-icons';
 import { BackendUrl } from '../constants';
 
@@ -29,7 +29,7 @@ const RoutineEditor = ({ routine, onClose, onRoutineUpdated, onRoutineDeleted })
 
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('Kein Authentifizierungstoken gefunden');
             }
@@ -79,7 +79,7 @@ const RoutineEditor = ({ routine, onClose, onRoutineUpdated, onRoutineDeleted })
     const handleDelete = async () => {
         setLoading(true);
         try {
-            const token = await AsyncStorage.getItem('token');
+            const token = await getToken();
             if (!token) {
                 throw new Error('Kein Authentifizierungstoken gefunden');
             }
