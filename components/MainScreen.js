@@ -1,6 +1,7 @@
 import { View, FlatList, Alert, StyleSheet, RefreshControl } from 'react-native';
-import { ActivityIndicator, IconButton, FAB, Snackbar } from 'react-native-paper';
-import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import { ActivityIndicator, IconButton, FAB, Snackbar, Button } from 'react-native-paper';
+import { useFocusEffect } from '@react-navigation/native';
+import { useState, useLayoutEffect, useCallback } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackendUrl } from '../constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,6 +10,9 @@ import RoutineAdder from './RoutineAdder';
 import RoutineEditor from './RoutineEditor';
 import { useTheme } from '../context/ThemeContext';
 import { EmptyState, ErrorBanner } from './ui';
+import WeekPlan from './WeekPlan';
+import { apiFetch } from '../lib/api';
+import { syncReminders } from '../lib/notifications';
 
 const MainScreen = ({ navigation }) => {
     const [routines, setRoutines] = useState([]);
@@ -18,19 +22,37 @@ const MainScreen = ({ navigation }) => {
     const [snackbar, setSnackbar] = useState(null);
     const [showRoutineAdder, setShowRoutineAdder] = useState(false);
     const [editingRoutine, setEditingRoutine] = useState(null);
+    const [runs, setRuns] = useState([]);
+    const [selectedDate, setSelectedDate] = useState(() => new Date());
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
 
     useLayoutEffect(() => {
         navigation.setOptions({
             headerRight: () => (
-                <IconButton
-                    icon="cog-outline"
-                    size={24}
-                    onPress={() => navigation.navigate('Settings')}
-                    iconColor={theme.colors.onSurface}
-                    accessibilityLabel="Einstellungen"
-                />
+                <View style={styles.headerActions}>
+                    <IconButton
+                        icon="chart-timeline-variant"
+                        size={24}
+                        onPress={() => navigation.navigate('History')}
+                        iconColor={theme.colors.onSurface}
+                        accessibilityLabel="Verlauf und Erfolge"
+                    />
+                    <IconButton
+                        icon="gift-outline"
+                        size={24}
+                        onPress={() => navigation.navigate('Rewards')}
+                        iconColor={theme.colors.onSurface}
+                        accessibilityLabel="Belohnungen"
+                    />
+                    <IconButton
+                        icon="cog-outline"
+                        size={24}
+                        onPress={() => navigation.navigate('Settings')}
+                        iconColor={theme.colors.onSurface}
+                        accessibilityLabel="Einstellungen"
+                    />
+                </View>
             ),
         });
     }, [navigation, theme]);
@@ -54,8 +76,10 @@ const MainScreen = ({ navigation }) => {
                 throw new Error(`HTTP ${response.status}`);
             }
             const data = await response.json();
-            setRoutines(Array.isArray(data) ? data : []);
+            const list = Array.isArray(data) ? data : [];
+            setRoutines(list);
             setError(null);
+            syncReminders(list);
         } catch (err) {
             console.error('Error fetching routines:', err);
             setError('Deine Routinen konnten nicht geladen werden.');
@@ -65,20 +89,48 @@ const MainScreen = ({ navigation }) => {
         }
     }, [navigation]);
 
-    useEffect(() => {
-        fetchRoutines();
-    }, [fetchRoutines]);
+    // Erledigte Durchläufe der letzten zwei Wochen für die Häkchen im Wochenplan.
+    const fetchRuns = useCallback(async () => {
+        try {
+            const data = await apiFetch('/api/v1/RoutineRun/all?days=14');
+            setRuns(Array.isArray(data) ? data : []);
+        } catch (err) {
+            // Nicht kritisch: Ohne Verlauf fehlen nur die Häkchen.
+            console.error('Error fetching runs:', err);
+        }
+    }, []);
+
+    // Bei jedem Zurückkehren neu laden: nach einer Session, einer Vorlage
+    // oder Änderungen in einer Routine.
+    useFocusEffect(
+        useCallback(() => {
+            fetchRoutines();
+            fetchRuns();
+        }, [fetchRoutines, fetchRuns])
+    );
 
     const onRefresh = () => {
         setRefreshing(true);
         fetchRoutines();
+        fetchRuns();
     };
 
-    const handleRoutineUpdated = (updatedRoutine) => {
-        setRoutines(prev =>
-            prev.map(routine => routine.id === updatedRoutine.id ? updatedRoutine : routine)
-        );
+    const reminderHint = (meta) => {
+        if (meta?.reminderDenied) {
+            setSnackbar('Erinnerungen sind aus, weil Benachrichtigungen nicht erlaubt sind. Du kannst sie in den Geräte-Einstellungen erlauben.');
+            return true;
+        }
+        return false;
+    };
+
+    const handleRoutineUpdated = (updatedRoutine, meta) => {
+        setRoutines(prev => {
+            const next = prev.map(routine => routine.id === updatedRoutine.id ? updatedRoutine : routine);
+            syncReminders(next);
+            return next;
+        });
         setEditingRoutine(null);
+        reminderHint(meta);
     };
 
     const confirmDelete = (routine) => {
@@ -118,7 +170,9 @@ const MainScreen = ({ navigation }) => {
     };
 
     const startRoutine = (routine) =>
-        navigation.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name });
+        navigation.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+
+    const hasSchedule = routines.some((r) => r.scheduleDays);
 
     if (loading) {
         return (
@@ -138,12 +192,36 @@ const MainScreen = ({ navigation }) => {
                 renderItem={({ item }) => (
                     <RoutineItem
                         routine={item}
-                        onPress={() => navigation.navigate('Routine', { routineId: item.id, routineName: item.name })}
+                        onPress={() => navigation.navigate('Routine', { routineId: item.id, routineName: item.name, routine: item })}
                         onStart={() => startRoutine(item)}
                         onEdit={() => setEditingRoutine(item)}
                         onDelete={() => confirmDelete(item)}
                     />
                 )}
+                ListHeaderComponent={
+                    hasSchedule ? (
+                        <WeekPlan
+                            routines={routines}
+                            runs={runs}
+                            selectedDate={selectedDate}
+                            onSelectDate={setSelectedDate}
+                            onStart={startRoutine}
+                        />
+                    ) : null
+                }
+                ListFooterComponent={
+                    routines.length > 0 ? (
+                        <Button
+                            icon="view-grid-plus-outline"
+                            mode="text"
+                            onPress={() => navigation.navigate('Templates')}
+                            style={styles.templatesButton}
+                            contentStyle={styles.tall}
+                        >
+                            Aus Vorlage erstellen
+                        </Button>
+                    ) : null
+                }
                 ListEmptyComponent={
                     !error && (
                         <EmptyState
@@ -152,6 +230,8 @@ const MainScreen = ({ navigation }) => {
                             message="Leg deine erste Routine an, zum Beispiel für den Morgen oder den Feierabend."
                             actionLabel="Erste Routine anlegen"
                             onAction={() => setShowRoutineAdder(true)}
+                            secondaryLabel="Mit einer Vorlage starten"
+                            onSecondary={() => navigation.navigate('Templates')}
                         />
                     )
                 }
@@ -184,9 +264,9 @@ const MainScreen = ({ navigation }) => {
             {showRoutineAdder && (
                 <RoutineAdder
                     onClose={() => setShowRoutineAdder(false)}
-                    onRoutineAdded={(routine) => {
+                    onRoutineAdded={(routine, meta) => {
                         fetchRoutines();
-                        if (routine?.name) setSnackbar(`„${routine.name}“ angelegt.`);
+                        if (!reminderHint(meta) && routine?.name) setSnackbar(`„${routine.name}“ angelegt.`);
                     }}
                 />
             )}
@@ -233,6 +313,16 @@ const styles = StyleSheet.create({
     },
     listEmpty: {
         flexGrow: 1,
+    },
+    headerActions: {
+        flexDirection: 'row',
+    },
+    templatesButton: {
+        alignSelf: 'flex-start',
+        marginTop: 4,
+    },
+    tall: {
+        minHeight: 48,
     },
     fab: {
         position: 'absolute',
