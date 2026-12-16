@@ -1,430 +1,715 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, AppState, Image } from 'react-native';
-import { Text, Button, Surface, ProgressBar, ActivityIndicator, useTheme } from 'react-native-paper';
-import { BackendUrl } from '../constants';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image } from 'react-native';
+import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Audio } from 'expo-av';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../auth/tokenStorage';
+import { BackendUrl } from '../constants';
+import { useTheme } from '../context/ThemeContext';
+import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { buildActivityImagePath } from '../utils/activityImage';
-//implement https://www.npmjs.com/package/react-native-sound
+import { apiFetch } from '../lib/api';
+import { scheduleStepEnd, cancelStepEnd } from '../lib/notifications';
+import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
 
-const formatTime = (seconds) => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+export const SOUND_SETTING_KEY = 'settings.sound';
+
+const formatClock = (totalSeconds) => {
+    const s = Math.max(0, Math.round(totalSeconds));
+    const minutes = Math.floor(s / 60);
+    const seconds = s % 60;
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 };
 
+const spokenTime = (totalSeconds) => {
+    const s = Math.max(0, Math.round(totalSeconds));
+    const minutes = Math.floor(s / 60);
+    const seconds = s % 60;
+    const parts = [];
+    if (minutes) parts.push(`${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'}`);
+    if (seconds || !minutes) parts.push(`${seconds} ${seconds === 1 ? 'Sekunde' : 'Sekunden'}`);
+    return parts.join(' ');
+};
+
+// Der Fokus-Screen: immer nur ein Schritt, eine große Uhr, ein klarer
+// nächster Knopf. Läuft die Zeit ab, ertönt ein Ton und es geht automatisch
+// zum nächsten Schritt. Die Uhr rechnet über Zeitstempel, läuft also auch
+// richtig weiter, wenn die App kurz im Hintergrund war.
 const StartedRoutineSession = ({ route, navigation }) => {
-    const [sound, setSound] = useState();
-    const { routineId, routineName } = route.params || {};
+    const { routineId, routine } = route.params || {};
+    const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
+
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [activities, setActivities] = useState([]);
-    const [currentActivityIndex, setCurrentActivityIndex] = useState(0);
-    const [remainingTime, setRemainingTime] = useState(0); // Track remaining time
-    const [isPaused, setIsPaused] = useState(false); // Add pause state
-    const [activeSound, setActiveSound] = useState(false);
-    const activityStartRef = useRef(null);
-    const pausedOffsetRef = useRef(0);
-    const timerRef = useRef(null);
-    const warningPlayedRef = useRef(false);
-    const appState = useRef(AppState.currentState);
-    const theme = useTheme();
+    const [index, setIndex] = useState(0);
+    const [finished, setFinished] = useState(false);
+    const [skipped, setSkipped] = useState(0);
+    // Zusätzliche Zeit für den aktuellen Schritt ("+1 Min.")
+    const [extraMs, setExtraMs] = useState(0);
+    const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | failed
 
-    const playSound = async () => {
-        try {
-            if (activeSound) return; // Prevent multiple sounds from playing
-            
-            console.log('Loading Sound...');
-            setActiveSound(true);
-            const { sound } = await Audio.Sound.createAsync(
-                require('../assets/sounds/dark-future-logo-196217.mp3')
-            );
-            setSound(sound);
-            
-            console.log('Playing Sound...');
-            await sound.playAsync();
-            
-            // Cleanup sound after it finishes playing
-            sound.setOnPlaybackStatusUpdate(async (status) => {
-                if (status.didJustFinish) {
-                    await sound.unloadAsync();
-                    setActiveSound(false);
-                }
-            });
-        } catch (error) {
-            console.error('Error playing sound:', error);
-            setActiveSound(false);
-        }
-    };
+    // Zeitmessung über Zeitstempel, damit die Uhr nicht abdriftet.
+    const [elapsedBefore, setElapsedBefore] = useState(0);
+    const [runStartedAt, setRunStartedAt] = useState(null);
+    const [now, setNow] = useState(Date.now());
+    const isPaused = runStartedAt === null;
 
-    const clearTimer = () => {
-        if (timerRef.current) {
-            clearInterval(timerRef.current);
-            timerRef.current = null;
-        }
-    };
+    const soundRef = useRef(null);
+    const soundEnabledRef = useRef(true);
+    const halfwayPlayedRef = useRef(false);
+    const endPlayedRef = useRef(false);
+    const allowLeaveRef = useRef(false);
+    const sessionStartRef = useRef(null);
+    const activeMsRef = useRef(0); // Summe der gebrauchten Zeit abgeschlossener Schritte
+    const stepNotificationRef = useRef(null);
+    const runPayloadRef = useRef(null);
+    const skippedRef = useRef(0);
 
-    const computeRemaining = (activity) => {
-        if (!activity) return 0;
-        const total = (Number(activity.duration) || 0) * 60;
-        const start = activityStartRef.current;
-        const elapsed = start ? (Date.now() - start) / 1000 : 0;
-        const remaining = Math.max(0, total - pausedOffsetRef.current - elapsed);
-        return remaining;
-    };
-
-    const startUiTimer = (activity) => {
-        clearTimer();
-        if (!activity || isPaused) return;
-
-        timerRef.current = setInterval(() => {
-            const remaining = computeRemaining(activity);
-            setRemainingTime(remaining);
-
-            const total = (Number(activity.duration) || 0) * 60;
-            if (!warningPlayedRef.current && remaining <= total * 0.5 && !activeSound) {
-                playSound();
-                warningPlayedRef.current = true;
-            }
-
-            if (remaining <= 0) {
-                clearTimer();
-                handleSkip(true); // auto-advance when time is up
-            }
-        }, 1000);
-    };
-
-    const beginActivityTiming = (activity) => {
-        if (!activity) {
-            clearTimer();
-            setRemainingTime(0);
-            return;
-        }
-        const now = Date.now();
-        activityStartRef.current = now;
-        pausedOffsetRef.current = 0;
-        warningPlayedRef.current = false;
-
-        const remaining = computeRemaining(activity);
-        setRemainingTime(remaining);
-
-        if (!isPaused) {
-            startUiTimer(activity);
-        }
-    };
-
-    // Cleanup sound when component unmounts
-    useEffect(() => {
-        return () => {
-            if (sound) {
-                sound.unloadAsync();
-            }
-        };
-    }, [sound]);
-
-    const fetchActivities = async () => {
+    // --- Daten ---------------------------------------------------------------
+    const fetchActivities = useCallback(async () => {
         if (!routineId) {
-            setError('No routine ID provided');
+            setError('Diese Routine wurde nicht gefunden.');
+            setLoading(false);
             return;
         }
-        
         setLoading(true);
         try {
             const token = await getToken();
-            if (!token) {
-                throw new Error('No authentication token found');
-            }
-           
             const response = await fetch(`${BackendUrl}/api/v1/Activity/routine/${routineId}`, {
                 headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
                 }
             });
-            if (response.ok) {
-                const data = await response.json();
-                console.log('Fetched Activities:', data);
-                if (Array.isArray(data)) {
-                    // Map the response to match the expected format
-                    const mappedActivities = data.map(activity => {
-                        const imageName = activity.imageName ?? activity.imgName ?? activity.image_file_name ?? activity.image ?? null;
-                        const localImageUri = buildActivityImagePath(imageName);
-                        return ({
-                            activity_id: activity.id,
-                            activity_name: activity.name,
-                            activity_description: activity.description,
-                            duration: activity.duration,
-                            position: activity.position,
-                            imageName,
-                            localImageUri,
-                        });
-                    })
-                    .sort((a, b) => {
-                        const pa = Number.isFinite(a.position) ? a.position : Number.MAX_SAFE_INTEGER;
-                        const pb = Number.isFinite(b.position) ? b.position : Number.MAX_SAFE_INTEGER;
-                        return pa - pb;
-                    });
-                    setActivities(mappedActivities);
-                    setCurrentActivityIndex(0);
-                    if (mappedActivities.length) {
-                        setRemainingTime(mappedActivities[0].duration * 60);
-                    }
-                } else {
-                    setError('Invalid response format');
-                }
-            } else {
-                const errorText = await response.text();
-                setError('Error fetching activities: ' + errorText);
-            }
-        } catch (error) {
-            setError('Error fetching activities: ' + error.message);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            const mapped = (Array.isArray(data) ? data : [])
+                .map(activity => ({
+                    id: activity.id,
+                    name: activity.name,
+                    description: activity.description,
+                    duration: Number(activity.duration) || 0,
+                    position: activity.position,
+                    imageUri: buildActivityImagePath(
+                        activity.imageName ?? activity.imgName ?? activity.image_file_name ?? activity.image ?? null
+                    ),
+                    icon: activity.icon,
+                }))
+                .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+            setActivities(mapped);
+            setError(null);
+            setElapsedBefore(0);
+            setRunStartedAt(Date.now());
+            sessionStartRef.current = new Date();
+            activeMsRef.current = 0;
+        } catch (err) {
+            console.error('Error fetching activities:', err);
+            setError('Die Schritte konnten nicht geladen werden.');
         } finally {
             setLoading(false);
         }
-    };
-
-    useEffect(() => {
-        fetchActivities();
     }, [routineId]);
 
     useEffect(() => {
-        if (loading) return;
-        const currentActivity = activities[currentActivityIndex];
-        beginActivityTiming(currentActivity);
-        return () => clearTimer();
-    }, [activities, currentActivityIndex, loading]);
+        fetchActivities();
+    }, [fetchActivities]);
+
+    // --- Ton -----------------------------------------------------------------
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const setting = await AsyncStorage.getItem(SOUND_SETTING_KEY);
+                soundEnabledRef.current = setting !== 'off';
+                if (!soundEnabledRef.current) return;
+                const { sound } = await Audio.Sound.createAsync(
+                    require('../assets/sounds/dark-future-logo-196217.mp3')
+                );
+                if (cancelled) {
+                    sound.unloadAsync();
+                } else {
+                    soundRef.current = sound;
+                }
+            } catch (err) {
+                console.error('Error loading sound:', err);
+            }
+        })();
+        return () => {
+            cancelled = true;
+            soundRef.current?.unloadAsync();
+        };
+    }, []);
+
+    const playSound = () => {
+        if (!soundEnabledRef.current) return;
+        soundRef.current?.replayAsync().catch((err) => console.error('Error playing sound:', err));
+    };
+
+    // --- Uhr -----------------------------------------------------------------
+    useEffect(() => {
+        if (isPaused || finished) return undefined;
+        const timer = setInterval(() => setNow(Date.now()), 250);
+        return () => clearInterval(timer);
+    }, [isPaused, finished]);
+
+    const current = activities[index];
+    const next = activities[index + 1];
+    const baseDurationMs = (current?.duration ?? 0) * 60 * 1000;
+    const hasTimer = baseDurationMs > 0;
+    const durationMs = baseDurationMs + extraMs;
+    const elapsedMs = elapsedBefore + (runStartedAt ? Math.max(0, now - runStartedAt) : 0);
+    const remainingMs = durationMs - elapsedMs;
+    const overtime = hasTimer && remainingMs <= 0;
+    const progress = hasTimer ? Math.min(1, elapsedMs / durationMs) : 0;
 
     useEffect(() => {
-        const subscription = AppState.addEventListener('change', (nextAppState) => {
-            const wasActive = appState.current === 'active';
-            const nowActive = nextAppState === 'active';
+        if (!hasTimer || finished) return;
+        if (!halfwayPlayedRef.current && elapsedMs >= durationMs / 2 && remainingMs > 0) {
+            halfwayPlayedRef.current = true;
+            playSound();
+        }
+        if (!endPlayedRef.current && remainingMs <= 0) {
+            // Zeit um: Ton, dann automatisch zum nächsten Schritt.
+            endPlayedRef.current = true;
+            playSound();
+            goToStep(index + 1);
+        }
+    }, [elapsedMs, durationMs, remainingMs, hasTimer, finished]);
 
-            if (wasActive && /inactive|background/.test(nextAppState)) {
-                clearTimer();
-            }
+    const goToStep = (nextIndex) => {
+        halfwayPlayedRef.current = false;
+        endPlayedRef.current = false;
+        activeMsRef.current += elapsedMs;
+        setExtraMs(0);
+        setElapsedBefore(0);
+        setNow(Date.now());
+        if (nextIndex >= activities.length) {
+            setRunStartedAt(null);
+            setFinished(true);
+            AccessibilityInfo.announceForAccessibility('Routine geschafft.');
+            const plannedSeconds = activities.reduce((sum, a) => sum + a.duration * 60, 0);
+            runPayloadRef.current = {
+                routineId,
+                startedAt: (sessionStartRef.current ?? new Date()).toISOString(),
+                finishedAt: new Date().toISOString(),
+                plannedSeconds,
+                actualSeconds: Math.round(activeMsRef.current / 1000),
+                stepsTotal: activities.length,
+                stepsDone: activities.length - skippedRef.current,
+                stepsSkipped: skippedRef.current,
+            };
+            saveRun();
+            return;
+        }
+        setIndex(nextIndex);
+        setRunStartedAt(Date.now());
+        AccessibilityInfo.announceForAccessibility(
+            `Schritt ${nextIndex + 1} von ${activities.length}: ${activities[nextIndex].name}`
+        );
+    };
 
-            if (!wasActive && nowActive) {
-                const activity = activities[currentActivityIndex];
-                if (!activity) {
-                    appState.current = nextAppState;
-                    return;
-                }
-                const remaining = computeRemaining(activity);
-                setRemainingTime(remaining);
-                if (remaining <= 0) {
-                    handleSkip(true);
-                } else if (!isPaused) {
-                    startUiTimer(activity);
-                }
-            }
-
-            appState.current = nextAppState;
-        });
-
-        return () => subscription.remove();
-    }, [activities, currentActivityIndex, isPaused]);
-
-    function handleNextActivity() {
-        warningPlayedRef.current = false;
-        setIsPaused(false);
-        clearTimer();
-        activityStartRef.current = null;
-        pausedOffsetRef.current = 0;
-        setRemainingTime(0);
-
-        setCurrentActivityIndex((prev) => {
-            const next = prev + 1;
-            if (next < activities.length) {
-                return next;
-            }
-            return activities.length; // mark finished
-        });
-    }
-
-    const handlePauseToggle = () => {
-        const activity = activities[currentActivityIndex];
-        if (!activity) return;
-
+    const togglePause = () => {
         if (isPaused) {
-            const now = Date.now();
-            activityStartRef.current = now;
-            setIsPaused(false);
-            startUiTimer(activity);
+            setNow(Date.now());
+            setRunStartedAt(Date.now());
         } else {
-            const now = Date.now();
-            if (activityStartRef.current) {
-                const delta = (now - activityStartRef.current) / 1000;
-                pausedOffsetRef.current += delta;
-            }
-            activityStartRef.current = null;
-            setIsPaused(true);
-            clearTimer();
-            setRemainingTime(computeRemaining(activity));
+            setElapsedBefore(elapsedMs);
+            setRunStartedAt(null);
         }
     };
 
-    const handleFinishRoutine = () => {
-        clearTimer();
-        // You might want to add confirmation dialog here
-        navigation.navigate('Main'); // Or wherever you want to navigate after finishing
+    const handleDone = () => goToStep(index + 1);
+    const handleSkip = () => {
+        skippedRef.current += 1;
+        setSkipped((n) => n + 1);
+        goToStep(index + 1);
     };
+
+    // Mehr Zeit für den aktuellen Schritt, ohne den Plan neu anzulegen.
+    const addMinute = () => {
+        setExtraMs((ms) => ms + 60 * 1000);
+        endPlayedRef.current = false;
+        AccessibilityInfo.announceForAccessibility('Eine Minute mehr.');
+    };
+
+    // Durchlauf im Verlauf speichern; bei Fehler kann man es erneut versuchen.
+    const saveRun = async () => {
+        if (!runPayloadRef.current) return;
+        setSaveState('saving');
+        try {
+            await apiFetch('/api/v1/RoutineRun', { method: 'POST', body: runPayloadRef.current });
+            setSaveState('saved');
+        } catch (err) {
+            console.error('Error saving run:', err);
+            setSaveState('failed');
+        }
+    };
+
+    // --- Benachrichtigung, wenn die Zeit im Hintergrund abläuft --------------
+    useEffect(() => {
+        if (finished || isPaused || !hasTimer || !current) return undefined;
+        const msLeft = durationMs - elapsedMs;
+        if (msLeft <= 1000) return undefined;
+        let cancelled = false;
+        scheduleStepEnd(msLeft / 1000, current.name).then((id) => {
+            if (cancelled) cancelStepEnd(id);
+            else stepNotificationRef.current = id;
+        });
+        return () => {
+            cancelled = true;
+            cancelStepEnd(stepNotificationRef.current);
+            stepNotificationRef.current = null;
+        };
+        // Neu planen bei Schrittwechsel, Pause/Fortsetzen und "+1 Min."
+    }, [index, isPaused, finished, durationMs, hasTimer]);
+
+    // --- Versehentliches Verlassen abfangen ---------------------------------
+    useEffect(() => {
+        const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+            if (allowLeaveRef.current || finished || loading || error || activities.length === 0) return;
+            e.preventDefault();
+            Alert.alert(
+                'Routine beenden?',
+                'Dein Fortschritt in diesem Durchlauf geht verloren.',
+                [
+                    { text: 'Weitermachen', style: 'cancel' },
+                    {
+                        text: 'Beenden',
+                        style: 'destructive',
+                        onPress: () => {
+                            allowLeaveRef.current = true;
+                            navigation.dispatch(e.data.action);
+                        },
+                    },
+                ]
+            );
+        });
+        return unsubscribe;
+    }, [navigation, finished, loading, error, activities.length]);
+
+    // --- Darstellung ---------------------------------------------------------
+    const bg = { backgroundColor: theme.colors.background };
 
     if (loading) {
         return (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <ActivityIndicator size="large" />
+            <View style={[styles.center, bg]}>
+                <ActivityIndicator size="large" color={theme.colors.primary} />
             </View>
         );
     }
 
     if (error) {
         return (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <Text variant="headlineMedium" style={{ color: 'red' }}>Error: {error}</Text>
+            <View style={[styles.flex, bg]}>
+                <ErrorBanner message={error} onRetry={fetchActivities} />
             </View>
         );
     }
 
-    const currentActivity = activities[currentActivityIndex];
-    const duration = currentActivity ? currentActivity.duration * 60 : 0; // Convert minutes to seconds
-    const progress = duration ? Math.min(1, remainingTime / duration) : 0; // 0..1 for ProgressBar
-    const timeLeft = remainingTime;
-
-    function handleSkip(autoAdvance = false) {
-        clearTimer();
-        handleNextActivity();
+    if (activities.length === 0) {
+        return (
+            <View style={[styles.flex, bg]}>
+                <EmptyState
+                    icon="format-list-numbered"
+                    title="Noch keine Schritte"
+                    message="Füge dieser Routine zuerst Aktivitäten hinzu, dann kannst du sie starten."
+                />
+                <Button mode="contained" onPress={() => navigation.goBack()} style={styles.emptyBack} contentStyle={styles.tall}>
+                    Zurück
+                </Button>
+            </View>
+        );
     }
 
-    const handleComplete = () => {
-        handleFinishRoutine();
-    };
-
-    return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <Surface style={[styles.header, { backgroundColor: theme.colors.surface }]}>
-                <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>
-                    {routineName}
-                </Text>
-            </Surface>
-
-            {currentActivity && (
-                <View style={styles.content}>
-                    <Surface style={[styles.activityCard, { backgroundColor: theme.colors.surface }]}>
-                        <Text variant="titleLarge" style={[styles.activityName, { color: theme.colors.onSurface }]}>
-                            {currentActivity.activity_name}
-                        </Text>
-                        <Text variant="bodyLarge" style={[styles.activityDescription, { color: theme.colors.onSurfaceVariant }]}>
-                            {currentActivity.activity_description}
-                        </Text>
-                        <View style={styles.progressContainer}>
-                            <ProgressBar
-                                progress={progress}
-                                color={theme.colors.primary}
-                                style={styles.progressBar}
-                            />
-                            <Text variant="bodyMedium" style={[styles.timerText, { color: theme.colors.onSurface }]}>
-                                {formatTime(timeLeft)}
+    if (finished) {
+        const done = activities.length - skipped;
+        return (
+            <View style={[styles.flex, styles.finished, bg, { paddingBottom: 24 + insets.bottom }]}>
+                <View style={styles.finishedBody}>
+                    <View style={[styles.finishedIcon, { backgroundColor: theme.colors.primaryContainer }]}>
+                        <Icon source="check-bold" size={48} color={theme.colors.onPrimaryContainer} />
+                    </View>
+                    <Text variant="displaySmall" style={[styles.finishedTitle, { color: theme.colors.onSurface }]} accessibilityRole="header">
+                        Geschafft!
+                    </Text>
+                    <Text variant="bodyLarge" style={[styles.centerText, { color: theme.colors.onSurfaceVariant }]}>
+                        {done} von {activities.length} Schritten erledigt
+                        {skipped > 0 ? `, ${skipped} übersprungen.` : '.'}
+                    </Text>
+                    {done > 0 && (
+                        <View style={[styles.starsPill, { backgroundColor: theme.colors.primaryContainer }]}>
+                            <Icon source="star" size={20} color={theme.colors.onPrimaryContainer} />
+                            <Text variant="titleMedium" style={{ color: theme.colors.onPrimaryContainer }}>
+                                +{done} {done === 1 ? 'Stern' : 'Sterne'}
                             </Text>
                         </View>
-                        <View style={styles.buttonContainer}>
-                            <Button
-                                mode="contained"
-                                onPress={handleSkip}
-                                style={[styles.button, { backgroundColor: theme.colors.error }]}
-                            >
-                                Überspringen
-                            </Button>
-                            <Button
-                                mode="contained"
-                                onPress={handleComplete}
-                                style={[styles.button, { backgroundColor: theme.colors.primary }]}
-                            >
-                                Abschließen
-                            </Button>
+                    )}
+                    {saveState === 'failed' && (
+                        <View style={styles.saveFailed}>
+                            <Text variant="bodyMedium" style={[styles.centerText, { color: theme.colors.error }]}>
+                                Der Durchlauf konnte nicht im Verlauf gespeichert werden.
+                            </Text>
+                            <Button mode="text" onPress={saveRun}>Erneut versuchen</Button>
                         </View>
-                        {currentActivity.localImageUri && (
-                            <Image
-                                source={{ uri: currentActivity.localImageUri }}
-                                style={styles.detailImage}
-                                resizeMode="cover"
-                            />
-                        )}
-                    </Surface>
+                    )}
                 </View>
-            )}
-
-            {!currentActivity && (
-                <View style={styles.completedContainer}>
-                    <Text variant="headlineMedium" style={{ color: theme.colors.onSurface }}>
-                        Routine abgeschlossen!
-                    </Text>
+                {saveState === 'saved' && done > 0 && (
                     <Button
-                        mode="contained"
-                        onPress={() => navigation.goBack()}
-                        style={[styles.button, { backgroundColor: theme.colors.primary }]}
+                        mode="outlined"
+                        icon="gift-outline"
+                        onPress={() => navigation.replace('Rewards')}
+                        contentStyle={styles.tall}
+                        style={[styles.maxWidth, styles.rewardsButton]}
                     >
-                        Zurück zur Routine
+                        Belohnungen ansehen
+                    </Button>
+                )}
+                <Button
+                    mode="contained"
+                    onPress={() => navigation.goBack()}
+                    contentStyle={styles.primaryContent}
+                    labelStyle={styles.primaryLabel}
+                    style={styles.maxWidth}
+                >
+                    Fertig
+                </Button>
+            </View>
+        );
+    }
+
+    const isLast = index === activities.length - 1;
+
+    // Gesamtuhr: Wann bin ich fertig, und liege ich im Plan?
+    const futureMs = activities.slice(index + 1).reduce((sum, a) => sum + a.duration * 60 * 1000, 0);
+    const totalLeftMs = Math.max(0, remainingMs) + futureMs;
+    const projectedEnd = new Date(now + totalLeftMs);
+    const plannedTotalMs = activities.reduce((sum, a) => sum + a.duration * 60 * 1000, 0);
+    let targetEnd = null;
+    const scheduled = parseTime(routine?.scheduleTime);
+    const sessionStart = sessionStartRef.current;
+    if (scheduled && sessionStart && isScheduledOn(routine, sessionStart)) {
+        const planStart = new Date(sessionStart);
+        planStart.setHours(scheduled.hours, scheduled.minutes, 0, 0);
+        // Nur als Ziel nehmen, wenn die Session ungefähr zur geplanten Zeit läuft.
+        if (Math.abs(sessionStart - planStart) <= 2 * 60 * 60 * 1000) {
+            targetEnd = new Date(planStart.getTime() + plannedTotalMs);
+        }
+    }
+    if (!targetEnd && sessionStart) targetEnd = new Date(sessionStart.getTime() + plannedTotalMs);
+    const deltaMin = targetEnd ? Math.round((targetEnd - projectedEnd) / 60000) : 0;
+    const paceText =
+        deltaMin >= 1 ? `${deltaMin} Min. Vorsprung` : deltaMin <= -1 ? `${-deltaMin} Min. hinter Plan` : 'genau im Plan';
+    const paceColor = deltaMin <= -1 ? theme.colors.tertiary : theme.colors.primary;
+    const timerColor = overtime ? theme.colors.tertiary : theme.colors.onSurface;
+
+    return (
+        <View style={[styles.flex, bg]}>
+            {/* Fortschritt über alle Schritte */}
+            <View
+                style={styles.stepsRow}
+                accessible
+                accessibilityLabel={`Schritt ${index + 1} von ${activities.length}`}
+            >
+                {activities.map((a, i) => (
+                    <View
+                        key={a.id}
+                        style={[
+                            styles.stepSegment,
+                            {
+                                backgroundColor: i <= index ? theme.colors.primary : theme.colors.outlineVariant,
+                                opacity: i === index ? 0.55 : 1,
+                            },
+                        ]}
+                    />
+                ))}
+            </View>
+
+            <View
+                style={styles.overall}
+                accessible
+                accessibilityLabel={`Alles fertig um etwa ${formatClockTime(projectedEnd)}, ${paceText}`}
+            >
+                <Icon source="flag-checkered" size={16} color={theme.colors.onSurfaceVariant} />
+                <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
+                    Fertig ca. {formatClockTime(projectedEnd)}
+                </Text>
+                <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>·</Text>
+                <Text variant="labelLarge" style={{ color: paceColor }}>{paceText}</Text>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.body}>
+                {!!current.icon && <Text style={styles.currentIcon}>{current.icon}</Text>}
+                <Text variant="labelLarge" style={[styles.eyebrow, { color: theme.colors.primary }]}>
+                    Schritt {index + 1} von {activities.length}
+                </Text>
+                <Text variant="headlineMedium" style={[styles.activityName, { color: theme.colors.onSurface }]} accessibilityRole="header">
+                    {current.name}
+                </Text>
+                {!!current.description && (
+                    <Text variant="bodyLarge" style={[styles.centerText, { color: theme.colors.onSurfaceVariant }]}>
+                        {current.description}
+                    </Text>
+                )}
+                {!!current.imageUri && (
+                    <Image
+                        source={{ uri: current.imageUri }}
+                        style={styles.activityImage}
+                        resizeMode="cover"
+                        accessible={false}
+                    />
+                )}
+
+                {hasTimer ? (
+                    <View style={styles.timerBlock}>
+                        <Text
+                            style={[styles.timer, { color: timerColor }]}
+                            accessibilityRole="timer"
+                            accessibilityLabel={
+                                overtime
+                                    ? `Zeit ist um, ${spokenTime(-remainingMs / 1000)} drüber`
+                                    : `Noch ${spokenTime(remainingMs / 1000)}`
+                            }
+                        >
+                            {overtime ? `+${formatClock(-remainingMs / 1000)}` : formatClock(Math.ceil(remainingMs / 1000))}
+                        </Text>
+                        <Text variant="labelLarge" style={{ color: overtime ? theme.colors.tertiary : theme.colors.onSurfaceVariant }}>
+                            {overtime ? 'Zeit ist um' : isPaused ? 'Pausiert' : `von ${formatMinutes(current.duration)}`}
+                        </Text>
+                        <ProgressBar
+                            progress={progress}
+                            color={overtime ? theme.colors.tertiary : theme.colors.primary}
+                            style={[styles.progressBar, { backgroundColor: theme.colors.surfaceVariant }]}
+                        />
+                    </View>
+                ) : (
+                    <Text variant="titleMedium" style={[styles.noTimer, { color: theme.colors.onSurfaceVariant }]}>
+                        Ohne Zeitlimit
+                    </Text>
+                )}
+
+                {!!next && (
+                    <View style={[styles.nextCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+                        <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                            ALS NÄCHSTES
+                        </Text>
+                        <Text variant="titleMedium" style={{ color: theme.colors.onSurface }} numberOfLines={1}>
+                            {next.icon ? `${next.icon}  ` : ''}{next.name}
+                        </Text>
+                        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                            {formatMinutes(next.duration)}
+                        </Text>
+                    </View>
+                )}
+            </ScrollView>
+
+            <View style={[styles.controls, { paddingBottom: 16 + insets.bottom }]}>
+                <Button
+                    mode="contained"
+                    icon={isLast ? 'flag-checkered' : 'check'}
+                    onPress={handleDone}
+                    contentStyle={styles.primaryContent}
+                    labelStyle={styles.primaryLabel}
+                    style={styles.maxWidth}
+                >
+                    {isLast ? 'Erledigt, Routine abschließen' : 'Erledigt, weiter'}
+                </Button>
+                <View style={[styles.secondaryRow, styles.maxWidth]}>
+                    {hasTimer && (
+                        <Button
+                            mode="outlined"
+                            icon={isPaused ? 'play' : 'pause'}
+                            onPress={togglePause}
+                            style={styles.secondaryButton}
+                            contentStyle={styles.tall}
+                        >
+                            {isPaused ? 'Fortsetzen' : 'Pause'}
+                        </Button>
+                    )}
+                    {hasTimer && (
+                        <Button
+                            mode="outlined"
+                            icon="plus"
+                            onPress={addMinute}
+                            style={styles.secondaryButton}
+                            contentStyle={styles.tall}
+                            accessibilityLabel="Eine Minute mehr für diesen Schritt"
+                        >
+                            1 Min.
+                        </Button>
+                    )}
+                    <Button
+                        mode="text"
+                        icon="skip-next"
+                        onPress={handleSkip}
+                        style={styles.secondaryButton}
+                        contentStyle={styles.tall}
+                    >
+                        Überspringen
                     </Button>
                 </View>
-            )}
+            </View>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: {
+    flex: {
         flex: 1,
     },
-    header: {
-        padding: 20,
-        elevation: 4,
-    },
-    content: {
+    center: {
         flex: 1,
-        padding: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    activityCard: {
-        padding: 20,
-        borderRadius: 12,
-        elevation: 4,
+    centerText: {
+        textAlign: 'center',
+    },
+    tall: {
+        minHeight: 48,
+    },
+    maxWidth: {
+        width: '100%',
+        maxWidth: 520,
+        alignSelf: 'center',
+    },
+    stepsRow: {
+        flexDirection: 'row',
+        gap: 4,
+        paddingHorizontal: 16,
+        paddingTop: 8,
+    },
+    stepSegment: {
+        flex: 1,
+        height: 6,
+        borderRadius: 3,
+    },
+    body: {
+        flexGrow: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 24,
+        paddingVertical: 24,
+    },
+    eyebrow: {
+        marginBottom: 8,
+        letterSpacing: 0.5,
     },
     activityName: {
+        textAlign: 'center',
+        fontWeight: '700',
         marginBottom: 8,
     },
-    activityDescription: {
-        marginBottom: 20,
-    },
-    progressContainer: {
+    activityImage: {
+        width: '100%',
+        maxWidth: 420,
+        height: 180,
+        borderRadius: 16,
         marginTop: 20,
+    },
+    timerBlock: {
+        alignItems: 'center',
+        width: '100%',
+        maxWidth: 420,
+        marginTop: 32,
+    },
+    timer: {
+        fontSize: 80,
+        lineHeight: 92,
+        fontWeight: '300',
+        fontVariant: ['tabular-nums'],
+        letterSpacing: -1,
     },
     progressBar: {
         height: 8,
         borderRadius: 4,
-    },
-    timerText: {
-        textAlign: 'center',
-        marginTop: 8,
-    },
-    buttonContainer: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
         marginTop: 20,
-        gap: 10,
+        width: '100%',
     },
-    button: {
+    noTimer: {
+        marginTop: 32,
+    },
+    nextCard: {
+        marginTop: 40,
+        width: '100%',
+        maxWidth: 420,
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        gap: 2,
+    },
+    controls: {
+        paddingHorizontal: 16,
+        paddingTop: 8,
+        gap: 8,
+    },
+    primaryContent: {
+        minHeight: 56,
+    },
+    primaryLabel: {
+        fontSize: 17,
+    },
+    secondaryRow: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    secondaryButton: {
         flex: 1,
     },
-    detailImage: {
-        width: '100%',
-        height: 180,
-        borderRadius: 12,
+    emptyBack: {
+        margin: 24,
+    },
+    finished: {
+        paddingHorizontal: 24,
+    },
+    finishedBody: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    finishedIcon: {
+        width: 96,
+        height: 96,
+        borderRadius: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 24,
+    },
+    overall: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+    },
+    currentIcon: {
+        fontSize: 56,
+        marginBottom: 8,
+    },
+    starsPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 20,
+        marginTop: 20,
+    },
+    saveFailed: {
+        alignItems: 'center',
         marginTop: 16,
     },
-    completedContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
+    rewardsButton: {
+        marginBottom: 8,
+    },
+    finishedTitle: {
+        fontWeight: '700',
+        marginBottom: 8,
     },
 });
 

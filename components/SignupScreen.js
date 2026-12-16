@@ -1,129 +1,220 @@
-import React, { useState } from 'react';
-import { View } from 'react-native';
-import { Text, TextInput, Button, Surface } from 'react-native-paper';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, ScrollView, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { TextInput, Button, HelperText } from 'react-native-paper';
 import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
-import 'react-native-gesture-handler';
+import { useTheme } from '../context/ThemeContext';
+import { registerPushToken } from '../utils/pushToken';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 const SignupScreen = ({ navigation }) => {
+  const { theme } = useTheme();
   const [firstname, setFirstname] = useState('');
   const [lastname, setLastname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [userExists, setUserExists] = useState(false);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const lastnameRef = useRef(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+  const confirmRef = useRef(null);
+
+  const emailInvalid = email.length > 0 && !/^\S+@\S+\.\S+$/.test(email.trim());
+  const passwordTooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
+  const passwordsDiffer = confirmPassword.length > 0 && password !== confirmPassword;
+
+  const canSubmit =
+    firstname.trim() && lastname.trim() && email.trim() && password && confirmPassword &&
+    !emailInvalid && !passwordTooShort && !passwordsDiffer && !loading;
 
   const handleSignup = async () => {
-    if (password !== confirmPassword) {
-      console.log('Passwörter stimmen nicht überein');
-      return;
-    }
+    if (!canSubmit) return;
+    setLoading(true);
+    setError(null);
 
     try {
       const response = await fetch(`${BackendUrl}/api/v1/auth/register`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          firstname,
-          lastname,
-          email,
-          password
-        })
+          firstname: firstname.trim(),
+          lastname: lastname.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
       });
 
       if (response.status === 409) {
-        setUserExists(true);
+        setError('Für diese E-Mail gibt es schon ein Konto. Melde dich stattdessen an.');
         return;
       }
-
       if (!response.ok) {
-        throw new Error('Registration failed');
+        throw new Error(`HTTP ${response.status}`);
       }
 
       const data = await response.json();
-      
-      if (data.token) {
-        await setToken(data.token);
-        
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Main' }],
-        });
-      } else {
-        setUserExists(true);
+      if (!data.token) {
+        throw new Error('No token in response');
       }
-    } catch (error) {
-      console.error('Registration error:', error);
-      setUserExists(true);
+
+      await setToken(data.token);
+      registerPushToken(data.token);
+      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+    } catch (err) {
+      console.error('Registration error:', err);
+      setError('Das Konto konnte nicht erstellt werden. Prüfe deine Internetverbindung und versuche es erneut.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8f9fa', padding: 20 }}>
-      <Surface style={{ padding: 20, borderRadius: 10, width: '100%', maxWidth: 400 }}>
-        <Text variant="headlineMedium" style={{ marginBottom: 20 }}>Registrieren</Text>
-        {userExists && (
-          <Text style={{ color: 'red', marginBottom: 10 }}>Benutzer existiert bereits</Text>
-        )}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <View style={styles.row}>
+          <TextInput
+            mode="outlined"
+            label="Vorname"
+            value={firstname}
+            onChangeText={setFirstname}
+            autoCapitalize="words"
+            textContentType="givenName"
+            autoComplete="name-given"
+            returnKeyType="next"
+            onSubmitEditing={() => lastnameRef.current?.focus()}
+            style={styles.half}
+          />
+          <TextInput
+            ref={lastnameRef}
+            mode="outlined"
+            label="Nachname"
+            value={lastname}
+            onChangeText={setLastname}
+            autoCapitalize="words"
+            textContentType="familyName"
+            autoComplete="name-family"
+            returnKeyType="next"
+            onSubmitEditing={() => emailRef.current?.focus()}
+            style={styles.half}
+          />
+        </View>
+
         <TextInput
+          ref={emailRef}
           mode="outlined"
-          label="Vorname"
-          value={firstname}
-          onChangeText={setFirstname}
-          autoCapitalize="none"
-          style={{ marginBottom: 10 }}
-        />
-        <TextInput
-          mode="outlined"
-          label="Nachname"
-          value={lastname}
-          onChangeText={setLastname}
-          autoCapitalize="none"
-          style={{ marginBottom: 10 }}
-        />
-        <TextInput
-          mode="outlined"
-          label="Email"
+          label="E-Mail"
           value={email}
-          onChangeText={(text) => setEmail(text.toLowerCase())}
+          onChangeText={setEmail}
           autoCapitalize="none"
-          style={{ marginBottom: 10 }}
+          autoCorrect={false}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={emailInvalid}
+          style={styles.input}
         />
+        <HelperText type="error" visible={emailInvalid}>
+          Das sieht nicht nach einer E-Mail-Adresse aus.
+        </HelperText>
+
         <TextInput
+          ref={passwordRef}
           mode="outlined"
           label="Passwort"
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          style={{ marginBottom: 10 }}
+          textContentType="newPassword"
+          autoComplete="new-password"
+          returnKeyType="next"
+          onSubmitEditing={() => confirmRef.current?.focus()}
+          error={passwordTooShort}
+          style={styles.input}
         />
+        <HelperText type={passwordTooShort ? 'error' : 'info'} visible>
+          Mindestens {MIN_PASSWORD_LENGTH} Zeichen.
+        </HelperText>
+
         <TextInput
+          ref={confirmRef}
           mode="outlined"
-          label="Passwort bestätigen"
+          label="Passwort wiederholen"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
-          style={{ marginBottom: 20 }}
+          textContentType="newPassword"
+          autoComplete="new-password"
+          returnKeyType="go"
+          onSubmitEditing={handleSignup}
+          error={passwordsDiffer}
+          style={styles.input}
         />
+        <HelperText type="error" visible={passwordsDiffer}>
+          Die Passwörter stimmen nicht überein.
+        </HelperText>
+
+        <HelperText type="error" visible={!!error} accessibilityLiveRegion="polite">
+          {error}
+        </HelperText>
+
         <Button
           mode="contained"
           onPress={handleSignup}
-          style={{ marginBottom: 10 }}
+          loading={loading}
+          disabled={!canSubmit}
+          contentStyle={styles.buttonContent}
+          labelStyle={styles.buttonLabel}
         >
-          Registrieren
+          Konto erstellen
         </Button>
         <Button
           mode="text"
-          onPress={() => navigation.navigate('Login')}
+          onPress={() => navigation.replace('Login')}
+          contentStyle={styles.buttonContent}
+          style={styles.linkButton}
         >
-          Bereits ein Konto? Anmelden
+          Schon ein Konto? Anmelden
         </Button>
-      </Surface>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    padding: 24,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 24,
+  },
+  half: {
+    flex: 1,
+  },
+  input: {
+    marginTop: 0,
+  },
+  buttonContent: {
+    minHeight: 52,
+  },
+  buttonLabel: {
+    fontSize: 17,
+  },
+  linkButton: {
+    marginTop: 8,
+  },
+});
 
 export default SignupScreen;

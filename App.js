@@ -1,13 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, Alert } from 'react-native';
-import React, { useEffect, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { getToken } from './auth/tokenStorage';
-import { Provider as PaperProvider, Text, ActivityIndicator } from 'react-native-paper';
-import * as Notifications from 'expo-notifications';
-
-// Deine Komponenten
+import { Provider as PaperProvider, ActivityIndicator } from 'react-native-paper';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
 import MainScreen from './components/MainScreen';
@@ -15,120 +12,122 @@ import SignupScreen from './components/SignupScreen';
 import RoutineScreen from './components/RoutineScreen';
 import StartedRoutineSession from './components/StartedRoutineSession';
 import SettingsScreen from './components/SettingsScreen';
-
-// Kontext & Konstanten
+import TemplatesScreen from './components/TemplatesScreen';
+import HistoryScreen from './components/HistoryScreen';
+import RewardsScreen from './components/RewardsScreen';
+import { addResponseListener, getLastResponse, routineFromResponse } from './lib/notifications';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { BackendUrl } from './constants';
 import { registerPushToken } from './utils/pushToken';
+const Stack = createStackNavigator();
+const navigationRef = createNavigationContainerRef();
 
-// Foreground-Behaviour der Notifications definieren
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+// Das Foreground-Verhalten der Notifications legt lib/notifications.js fest.
 
 const AppContent = () => {
-  const Stack = createStackNavigator();
   const [initialRoute, setInitialRoute] = useState('Welcome');
   const [loading, setLoading] = useState(true);
-  const { theme } = useTheme();
+  const { theme, navigationTheme, isDarkMode } = useTheme();
+
+  // Angemeldete Nutzer landen direkt bei ihren Routinen.
+  useEffect(() => {
+    getToken()
+      .then((token) => {
+        setInitialRoute(token ? 'Main' : 'Welcome');
+        // Push-Token im Hintergrund registrieren, ohne den Start zu blockieren.
+        if (token) registerPushToken(token);
+      })
+      .catch(() => setInitialRoute('Welcome'))
+      .finally(() => setLoading(false));
+  }, []);
+
+
+ 
+
+  // Tipp auf eine Routine-Erinnerung startet die Routine direkt.
+  const pendingRoutineRef = useRef(null);
+  const openRoutineFromNotification = async (response) => {
+    const routine = routineFromResponse(response);
+    if (!routine) return;
+    const token = await getToken();
+    if (!token) return;
+    if (!navigationRef.isReady()) {
+      pendingRoutineRef.current = routine;
+      return;
+    }
+    navigationRef.navigate('StartedRoutineSession', {
+      routineId: routine.id,
+      routineName: routine.name,
+      routine,
+    });
+  };
 
   useEffect(() => {
-    const initializeApp = async () => {
-      try {
-        console.log('--- Initialisierung startet ---');
-
-        // 1. Authentifizierung prüfen (Initial Route festlegen)
-        const userToken = await getToken();
-        if (userToken) {
-          console.log('User-Token gefunden');
-          setInitialRoute('Main');
-        } else {
-          console.log('Kein User-Token gefunden');
-        }
-
-        // 2. Expo Push Token registrieren (nur wenn User eingeloggt)
-        if (userToken) {
-          await registerPushToken(userToken);
-        }
-      } catch (err) {
-        console.error('Initialisierungsfehler:', err);
-        Alert.alert("Fehler", "App konnte nicht vollständig initialisiert werden.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    initializeApp();
+    getLastResponse()
+      .then((response) => response && openRoutineFromNotification(response))
+      .catch(() => {});
+    const subscription = addResponseListener(openRoutineFromNotification);
+    return () => subscription.remove();
   }, []);
+
+  const handleNavigationReady = () => {
+    const routine = pendingRoutineRef.current;
+    if (!routine) return;
+    pendingRoutineRef.current = null;
+    navigationRef.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+  };
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme?.colors?.primary || '#6200ee'} />
-        <Text style={styles.loadingText}>Lade App-Daten...</Text>
+      <View style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
   }
 
   return (
     <PaperProvider theme={theme}>
-      <NavigationContainer>
-        <Stack.Navigator 
+      <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+      <NavigationContainer theme={navigationTheme} ref={navigationRef} onReady={handleNavigationReady}>
+        <Stack.Navigator
           initialRouteName={initialRoute}
           screenOptions={{
             headerStyle: {
-              backgroundColor: theme.colors.primary,
+              backgroundColor: theme.colors.background,
+              elevation: 0,
+              shadowOpacity: 0,
             },
-            headerTintColor: '#fff',
+            headerTintColor: theme.colors.primary,
             headerTitleStyle: {
-              fontWeight: 'bold',
+              color: theme.colors.onSurface,
+              fontWeight: '600',
             },
+            headerBackTitle: 'Zurück',
+            cardStyle: { backgroundColor: theme.colors.background },
           }}
         >
-          <Stack.Screen 
-            name="Welcome" 
-            component={WelcomeScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Anmelden' }} />
+          <Stack.Screen name="Signup" component={SignupScreen} options={{ title: 'Konto erstellen' }} />
+          <Stack.Screen name="Main" component={MainScreen} options={{ title: 'Meine Routinen' }} />
+          <Stack.Screen
+            name="Routine"
+            component={RoutineScreen}
+            options={({ route }) => ({ title: route.params?.routineName || 'Routine' })}
           />
-          <Stack.Screen 
-            name="Login" 
-            component={LoginScreen} 
-            options={{ headerShown: false }} 
-          />
-          <Stack.Screen 
-            name="Signup" 
-            component={SignupScreen} 
-            options={{ headerShown: true }} 
-          />
-          <Stack.Screen 
-            name="Main" 
-            component={MainScreen} 
-            options={{ headerShown: true, title: 'Deine Routinen' }}
-          />
-          <Stack.Screen 
-            name="Routine" 
-            component={RoutineScreen} 
-            options={{ headerShown: true }}
-          />
-          <Stack.Screen 
-            name="StartedRoutineSession" 
+          <Stack.Screen
+            name="StartedRoutineSession"
             component={StartedRoutineSession}
-            options={({ route }) => ({ 
-              title: route.params?.routineName || 'Session läuft'
+            options={({ route }) => ({
+              title: route.params?.routineName || 'Routine',
+              gestureEnabled: false,
             })}
           />
-          <Stack.Screen 
-            name="Settings" 
-            component={SettingsScreen}
-            options={{ title: 'Einstellungen' }}
-          />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Einstellungen' }} />
+          <Stack.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Vorlagen' }} />
+          <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'Verlauf & Erfolge' }} />
+          <Stack.Screen name="Rewards" component={RewardsScreen} options={{ title: 'Belohnungen' }} />
         </Stack.Navigator>
       </NavigationContainer>
-      <StatusBar style="auto" />
     </PaperProvider>
   );
 };
@@ -144,13 +143,7 @@ export default function App() {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: '#666',
-  },
-}); 
+});

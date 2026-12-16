@@ -1,0 +1,107 @@
+import React, { useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { TextInput } from 'react-native-paper';
+import { ColorPicker, IconPicker, ScheduleEditor, validateSchedule } from './pickers';
+import { ROUTINE_ICONS } from '../lib/appearance';
+import { ensurePermission } from '../lib/notifications';
+
+// Gemeinsamer Zustand für "Neue Routine" und "Routine bearbeiten".
+export const useRoutineForm = (routine) => {
+    const [values, setValues] = useState({
+        name: routine?.name ?? '',
+        description: routine?.description ?? '',
+        color: routine?.color ?? '',
+        icon: routine?.icon ?? '',
+        scheduleDays: routine?.scheduleDays ?? 0,
+        scheduleTime: routine?.scheduleTime ?? '',
+        reminderEnabled: !!routine?.reminderEnabled,
+    });
+    const set = (patch) => setValues((v) => ({ ...v, ...patch }));
+
+    const validate = () => {
+        if (!values.name.trim()) return 'Gib deiner Routine einen Namen.';
+        return validateSchedule(values.scheduleDays, values.scheduleTime);
+    };
+
+    // Für das Backend: leere Strings entfernen Werte, ohne Tage keine Erinnerung.
+    const payload = () => {
+        const scheduled = values.scheduleDays !== 0;
+        return {
+            name: values.name.trim(),
+            description: values.description.trim(),
+            color: values.color || '',
+            icon: values.icon || '',
+            scheduleDays: values.scheduleDays,
+            scheduleTime: scheduled ? values.scheduleTime || '' : '',
+            reminderEnabled: scheduled && !!values.scheduleTime && values.reminderEnabled,
+        };
+    };
+
+    // Erinnerung braucht die Erlaubnis für Benachrichtigungen. Wird sie
+    // verweigert, speichern wir trotzdem, nur eben ohne Erinnerung.
+    const resolveReminder = async (p) => {
+        if (!p.reminderEnabled) return { payload: p, reminderDenied: false };
+        const granted = await ensurePermission();
+        return granted
+            ? { payload: p, reminderDenied: false }
+            : { payload: { ...p, reminderEnabled: false }, reminderDenied: true };
+    };
+
+    return { values, set, validate, payload, resolveReminder };
+};
+
+export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }) => {
+    const { values, set } = form;
+    const update = (patch) => {
+        set(patch);
+        onChange?.();
+    };
+    return (
+        <>
+            <TextInput
+                mode="outlined"
+                label="Name"
+                placeholder="z. B. Morgenroutine"
+                value={values.name}
+                onChangeText={(name) => update({ name })}
+                autoFocus={autoFocus}
+                autoCapitalize="sentences"
+                returnKeyType="done"
+                onSubmitEditing={onSubmitEditing}
+                maxLength={100}
+                style={styles.input}
+            />
+            <TextInput
+                mode="outlined"
+                label="Beschreibung (optional)"
+                placeholder="Wofür ist diese Routine?"
+                value={values.description}
+                onChangeText={(description) => update({ description })}
+                multiline
+                numberOfLines={2}
+                maxLength={1000}
+                style={styles.input}
+            />
+            <IconPicker value={values.icon} onChange={(icon) => update({ icon })} icons={ROUTINE_ICONS} />
+            <ColorPicker value={values.color} onChange={(color) => update({ color })} />
+            <ScheduleEditor
+                days={values.scheduleDays}
+                time={values.scheduleTime}
+                reminder={values.reminderEnabled}
+                onChange={({ days, time, reminder }) =>
+                    update({
+                        ...(days !== undefined && { scheduleDays: days }),
+                        ...(time !== undefined && { scheduleTime: time }),
+                        ...(reminder !== undefined && { reminderEnabled: reminder }),
+                    })
+                }
+            />
+        </>
+    );
+};
+
+const styles = StyleSheet.create({
+    input: {
+        marginBottom: 12,
+    },
+});

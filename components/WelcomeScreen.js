@@ -1,40 +1,90 @@
 import React from 'react';
-import { View, Image } from 'react-native';
-import { Text, Button, Surface } from 'react-native-paper';
-import 'react-native-gesture-handler';
+import { View, Image, StyleSheet } from 'react-native';
+import { Text, Button } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
 
 const WelcomeScreen = ({ navigation }) => {
+  const { theme } = useTheme();
+
   return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8f9fa', padding: 20 }}>
-      <Surface style={{ padding: 20, borderRadius: 10, alignItems: 'center', width: '100%', maxWidth: 400 }}>
-        <Image 
-          source={require('../assets/icon.png')} 
-          style={{ width: 200, height: 200, marginBottom: 30 }} 
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <View style={styles.hero}>
+        <Image
+          source={require('../assets/icon.png')}
+          style={styles.logo}
           resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          accessible={false}
         />
-        <Text variant="headlineLarge" style={{ marginBottom: 10 }}>Willkommen!</Text>
-        <Text variant="bodyLarge" style={{ textAlign: 'center', marginBottom: 40 }}>
-          Beginnen Sie Ihre Reise mit uns. Melden Sie sich an oder erstellen Sie ein Konto, um fortzufahren.
+        <Text variant="displaySmall" style={[styles.title, { color: theme.colors.onSurface }]} accessibilityRole="header">
+          Ein Schritt nach dem anderen.
         </Text>
+        <Text variant="bodyLarge" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>
+          Dorroo führt dich durch deine Routinen: immer nur die nächste Aufgabe, mit Timer und sanfter Erinnerung.
+        </Text>
+      </View>
 
-        <Button 
-          mode="contained" 
-          onPress={() => navigation.navigate('Login')}
-          style={{ marginBottom: 20, width: '100%' }}
-        >
-          Login
-        </Button>
-
-        <Button 
-          mode="outlined" 
+      <View style={styles.actions}>
+        <Button
+          mode="contained"
           onPress={() => navigation.navigate('Signup')}
-          style={{ width: '100%' }}
+          contentStyle={styles.buttonContent}
+          labelStyle={styles.buttonLabel}
         >
           Konto erstellen
         </Button>
-      </Surface>
-    </View>
+        <Button
+          mode="text"
+          onPress={() => navigation.navigate('Login')}
+          contentStyle={styles.buttonContent}
+          labelStyle={styles.buttonLabel}
+        >
+          Ich habe schon ein Konto
+        </Button>
+      </View>
+    </SafeAreaView>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  hero: {
+    flex: 1,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  logo: {
+    width: 96,
+    height: 96,
+    borderRadius: 22,
+    marginBottom: 32,
+  },
+  title: {
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  subtitle: {
+    lineHeight: 26,
+  },
+  actions: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    gap: 8,
+    paddingBottom: 16,
+  },
+  buttonContent: {
+    minHeight: 52,
+  },
+  buttonLabel: {
+    fontSize: 17,
+  },
+});
 
 export default WelcomeScreen;
