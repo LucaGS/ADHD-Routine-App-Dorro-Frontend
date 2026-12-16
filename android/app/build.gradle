@@ -104,15 +104,30 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Eigener Release-Schlüssel, nur wenn er lokal konfiguriert ist
+        // (z. B. in ~/.gradle/gradle.properties, nie im Repo):
+        // DORROO_UPLOAD_STORE_FILE, DORROO_UPLOAD_STORE_PASSWORD,
+        // DORROO_UPLOAD_KEY_ALIAS, DORROO_UPLOAD_KEY_PASSWORD
+        if (project.hasProperty('DORROO_UPLOAD_STORE_FILE')) {
+            release {
+                storeFile file(DORROO_UPLOAD_STORE_FILE)
+                storePassword DORROO_UPLOAD_STORE_PASSWORD
+                keyAlias DORROO_UPLOAD_KEY_ALIAS
+                keyPassword DORROO_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Release-Builds werden nie mit dem öffentlichen Debug-Keystore signiert.
+            // EAS Build setzt beim Bauen automatisch die von EAS verwalteten Credentials.
+            // Lokal wird nur signiert, wenn DORROO_UPLOAD_* gesetzt ist, sonst entsteht ein unsigniertes APK.
+            if (project.hasProperty('DORROO_UPLOAD_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
