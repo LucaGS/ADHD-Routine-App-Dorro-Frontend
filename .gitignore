@@ -38,3 +38,7 @@ yarn-error.*
 # Release-Schlüssel nie committen
 *.keystore
 !android/app/debug.keystore
+
+# Native Ordner werden von "expo prebuild" aus app.json erzeugt (CNG)
+/android
+/ios
