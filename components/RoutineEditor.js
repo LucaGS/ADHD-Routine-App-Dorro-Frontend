@@ -1,46 +1,37 @@
 import React, { useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { TextInput } from 'react-native-paper';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BackendUrl } from '../constants';
 import { FormDialog } from './ui';
+import { apiFetch } from '../lib/api';
+import { useRoutineForm, RoutineFormFields } from './RoutineForm';
 
 // Löschen fragt der aufrufende Screen nach (onDeleteRequest), damit es in der
 // ganzen App nur einen Lösch-Ablauf mit Bestätigung gibt.
 const RoutineEditor = ({ routine, onClose, onRoutineUpdated, onDeleteRequest }) => {
-    const [name, setName] = useState(routine?.name ?? '');
-    const [description, setDescription] = useState(routine?.description ?? '');
+    const form = useRoutineForm(routine);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
     const handleSave = async () => {
-        if (!name.trim()) {
-            setError('Gib deiner Routine einen Namen.');
+        const validationError = form.validate();
+        if (validationError) {
+            setError(validationError);
             return;
         }
 
         setLoading(true);
         setError(null);
         try {
-            const token = await AsyncStorage.getItem('token');
-            const response = await fetch(`${BackendUrl}/api/v1/Routine/Update`, {
-                method: 'PUT',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
+            const { payload, reminderDenied } = await form.resolveReminder(form.payload());
+            await apiFetch('/api/v1/Routine/Update', { method: 'PUT', body: { id: routine.id, ...payload } });
+            onRoutineUpdated?.(
+                {
+                    ...routine,
+                    ...payload,
+                    color: payload.color || null,
+                    icon: payload.icon || null,
+                    scheduleTime: payload.scheduleTime || null,
                 },
-                body: JSON.stringify({
-                    id: routine.id,
-                    name: name.trim(),
-                    description: description.trim()
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
-            onRoutineUpdated?.({ ...routine, name: name.trim(), description: description.trim() });
+                { reminderDenied }
+            );
             onClose();
         } catch (err) {
             console.error('Error updating routine:', err);
@@ -61,35 +52,9 @@ const RoutineEditor = ({ routine, onClose, onRoutineUpdated, onDeleteRequest }) 
             destructiveLabel="Löschen"
             onDestructive={onDeleteRequest}
         >
-            <TextInput
-                mode="outlined"
-                label="Name"
-                value={name}
-                onChangeText={(text) => { setName(text); setError(null); }}
-                autoCapitalize="sentences"
-                returnKeyType="done"
-                onSubmitEditing={handleSave}
-                maxLength={100}
-                style={styles.input}
-            />
-            <TextInput
-                mode="outlined"
-                label="Beschreibung (optional)"
-                value={description}
-                onChangeText={setDescription}
-                multiline
-                numberOfLines={3}
-                maxLength={1000}
-                style={styles.input}
-            />
+            <RoutineFormFields form={form} onSubmitEditing={handleSave} onChange={() => setError(null)} />
         </FormDialog>
     );
 };
-
-const styles = StyleSheet.create({
-    input: {
-        marginBottom: 12,
-    },
-});
 
 export default RoutineEditor;

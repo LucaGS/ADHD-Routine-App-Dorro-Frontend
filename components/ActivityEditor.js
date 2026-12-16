@@ -4,12 +4,15 @@ import { TextInput } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker } from './ui';
+import { IconPicker } from './pickers';
+import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
 
 const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest }) => {
     const [name, setName] = useState(activity?.activity_name ?? '');
     const [description, setDescription] = useState(activity?.activity_description ?? '');
     const [duration, setDuration] = useState(String(activity?.duration ?? ''));
+    const [icon, setIcon] = useState(activity?.activity_icon ?? '');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -29,7 +32,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 name: name.trim(),
                 description: description.trim(),
                 duration: parseInt(duration, 10),
-                position: activity.position ?? 1
+                position: activity.position ?? 1,
+                icon
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -50,7 +54,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 activity_name: payload.name,
                 activity_description: payload.description,
                 duration: payload.duration,
-                position: payload.position
+                position: payload.position,
+                activity_icon: icon || null
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -91,6 +96,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 style={styles.input}
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
+            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" />
         </FormDialog>
     );
 };

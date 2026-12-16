@@ -12,7 +12,7 @@ import ActivityEditor from './ActivityEditor';
 import { useTheme } from '../context/ThemeContext';
 
 const RoutineScreen = ({ route, navigation }) => {
-    const { routineId, routineName } = route.params;
+    const { routineId, routineName, routine } = route.params;
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -49,7 +49,8 @@ const RoutineScreen = ({ route, navigation }) => {
                         activity_name: activity.name,
                         activity_description: activity.description,
                         duration: activity.duration,
-                        position: activity.position
+                        position: activity.position,
+                        activity_icon: activity.icon
                     }))
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
                 setActivities(mappedActivities);
@@ -158,7 +159,7 @@ const RoutineScreen = ({ route, navigation }) => {
     };
 
     const totalMinutes = activities.reduce((sum, a) => sum + (Number(a.duration) || 0), 0);
-    const startSession = () => navigation.navigate('StartedRoutineSession', { routineId, routineName });
+    const startSession = () => navigation.navigate('StartedRoutineSession', { routineId, routineName, routine });
 
     if (loading) {
         return (

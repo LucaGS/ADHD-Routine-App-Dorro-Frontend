@@ -7,6 +7,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { EmptyState, ErrorBanner, formatMinutes } from './ui';
+import { apiFetch } from '../lib/api';
+import { scheduleStepEnd, cancelStepEnd } from '../lib/notifications';
+import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
 
 export const SOUND_SETTING_KEY = 'settings.sound';
 
@@ -31,7 +34,7 @@ const spokenTime = (totalSeconds) => {
 // nächster Knopf. Läuft die Zeit ab, zählt die Uhr sichtbar weiter ins Plus,
 // statt einfach weiterzuspringen. So bleibt die Kontrolle bei dir.
 const StartedRoutineSession = ({ route, navigation }) => {
-    const { routineId } = route.params || {};
+    const { routineId, routine } = route.params || {};
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
 
@@ -41,6 +44,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const [index, setIndex] = useState(0);
     const [finished, setFinished] = useState(false);
     const [skipped, setSkipped] = useState(0);
+    // Zusätzliche Zeit für den aktuellen Schritt ("+1 Min.")
+    const [extraMs, setExtraMs] = useState(0);
+    const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | failed
 
     // Zeitmessung über Zeitstempel, damit die Uhr nicht abdriftet.
     const [elapsedBefore, setElapsedBefore] = useState(0);
@@ -53,6 +59,11 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const halfwayPlayedRef = useRef(false);
     const endPlayedRef = useRef(false);
     const allowLeaveRef = useRef(false);
+    const sessionStartRef = useRef(null);
+    const activeMsRef = useRef(0); // Summe der gebrauchten Zeit abgeschlossener Schritte
+    const stepNotificationRef = useRef(null);
+    const runPayloadRef = useRef(null);
+    const skippedRef = useRef(0);
 
     // --- Daten ---------------------------------------------------------------
     const fetchActivities = useCallback(async () => {
@@ -79,12 +90,15 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     description: activity.description,
                     duration: Number(activity.duration) || 0,
                     position: activity.position,
+                    icon: activity.icon,
                 }))
                 .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
             setActivities(mapped);
             setError(null);
             setElapsedBefore(0);
             setRunStartedAt(Date.now());
+            sessionStartRef.current = new Date();
+            activeMsRef.current = 0;
         } catch (err) {
             console.error('Error fetching activities:', err);
             setError('Die Schritte konnten nicht geladen werden.');
@@ -137,8 +151,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
 
     const current = activities[index];
     const next = activities[index + 1];
-    const durationMs = (current?.duration ?? 0) * 60 * 1000;
-    const hasTimer = durationMs > 0;
+    const baseDurationMs = (current?.duration ?? 0) * 60 * 1000;
+    const hasTimer = baseDurationMs > 0;
+    const durationMs = baseDurationMs + extraMs;
     const elapsedMs = elapsedBefore + (runStartedAt ? Math.max(0, now - runStartedAt) : 0);
     const remainingMs = durationMs - elapsedMs;
     const overtime = hasTimer && remainingMs <= 0;
@@ -160,12 +175,26 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const goToStep = (nextIndex) => {
         halfwayPlayedRef.current = false;
         endPlayedRef.current = false;
+        activeMsRef.current += elapsedMs;
+        setExtraMs(0);
         setElapsedBefore(0);
         setNow(Date.now());
         if (nextIndex >= activities.length) {
             setRunStartedAt(null);
             setFinished(true);
             AccessibilityInfo.announceForAccessibility('Routine geschafft.');
+            const plannedSeconds = activities.reduce((sum, a) => sum + a.duration * 60, 0);
+            runPayloadRef.current = {
+                routineId,
+                startedAt: (sessionStartRef.current ?? new Date()).toISOString(),
+                finishedAt: new Date().toISOString(),
+                plannedSeconds,
+                actualSeconds: Math.round(activeMsRef.current / 1000),
+                stepsTotal: activities.length,
+                stepsDone: activities.length - skippedRef.current,
+                stepsSkipped: skippedRef.current,
+            };
+            saveRun();
             return;
         }
         setIndex(nextIndex);
@@ -187,9 +216,48 @@ const StartedRoutineSession = ({ route, navigation }) => {
 
     const handleDone = () => goToStep(index + 1);
     const handleSkip = () => {
+        skippedRef.current += 1;
         setSkipped((n) => n + 1);
         goToStep(index + 1);
     };
+
+    // Mehr Zeit für den aktuellen Schritt, ohne den Plan neu anzulegen.
+    const addMinute = () => {
+        setExtraMs((ms) => ms + 60 * 1000);
+        endPlayedRef.current = false;
+        AccessibilityInfo.announceForAccessibility('Eine Minute mehr.');
+    };
+
+    // Durchlauf im Verlauf speichern; bei Fehler kann man es erneut versuchen.
+    const saveRun = async () => {
+        if (!runPayloadRef.current) return;
+        setSaveState('saving');
+        try {
+            await apiFetch('/api/v1/RoutineRun', { method: 'POST', body: runPayloadRef.current });
+            setSaveState('saved');
+        } catch (err) {
+            console.error('Error saving run:', err);
+            setSaveState('failed');
+        }
+    };
+
+    // --- Benachrichtigung, wenn die Zeit im Hintergrund abläuft --------------
+    useEffect(() => {
+        if (finished || isPaused || !hasTimer || !current) return undefined;
+        const msLeft = durationMs - elapsedMs;
+        if (msLeft <= 1000) return undefined;
+        let cancelled = false;
+        scheduleStepEnd(msLeft / 1000, current.name).then((id) => {
+            if (cancelled) cancelStepEnd(id);
+            else stepNotificationRef.current = id;
+        });
+        return () => {
+            cancelled = true;
+            cancelStepEnd(stepNotificationRef.current);
+            stepNotificationRef.current = null;
+        };
+        // Neu planen bei Schrittwechsel, Pause/Fortsetzen und "+1 Min."
+    }, [index, isPaused, finished, durationMs, hasTimer]);
 
     // --- Versehentliches Verlassen abfangen ---------------------------------
     useEffect(() => {
@@ -264,7 +332,34 @@ const StartedRoutineSession = ({ route, navigation }) => {
                         {done} von {activities.length} Schritten erledigt
                         {skipped > 0 ? `, ${skipped} übersprungen.` : '.'}
                     </Text>
+                    {done > 0 && (
+                        <View style={[styles.starsPill, { backgroundColor: theme.colors.primaryContainer }]}>
+                            <Icon source="star" size={20} color={theme.colors.onPrimaryContainer} />
+                            <Text variant="titleMedium" style={{ color: theme.colors.onPrimaryContainer }}>
+                                +{done} {done === 1 ? 'Stern' : 'Sterne'}
+                            </Text>
+                        </View>
+                    )}
+                    {saveState === 'failed' && (
+                        <View style={styles.saveFailed}>
+                            <Text variant="bodyMedium" style={[styles.centerText, { color: theme.colors.error }]}>
+                                Der Durchlauf konnte nicht im Verlauf gespeichert werden.
+                            </Text>
+                            <Button mode="text" onPress={saveRun}>Erneut versuchen</Button>
+                        </View>
+                    )}
                 </View>
+                {saveState === 'saved' && done > 0 && (
+                    <Button
+                        mode="outlined"
+                        icon="gift-outline"
+                        onPress={() => navigation.replace('Rewards')}
+                        contentStyle={styles.tall}
+                        style={[styles.maxWidth, styles.rewardsButton]}
+                    >
+                        Belohnungen ansehen
+                    </Button>
+                )}
                 <Button
                     mode="contained"
                     onPress={() => navigation.goBack()}
@@ -279,6 +374,28 @@ const StartedRoutineSession = ({ route, navigation }) => {
     }
 
     const isLast = index === activities.length - 1;
+
+    // Gesamtuhr: Wann bin ich fertig, und liege ich im Plan?
+    const futureMs = activities.slice(index + 1).reduce((sum, a) => sum + a.duration * 60 * 1000, 0);
+    const totalLeftMs = Math.max(0, remainingMs) + futureMs;
+    const projectedEnd = new Date(now + totalLeftMs);
+    const plannedTotalMs = activities.reduce((sum, a) => sum + a.duration * 60 * 1000, 0);
+    let targetEnd = null;
+    const scheduled = parseTime(routine?.scheduleTime);
+    const sessionStart = sessionStartRef.current;
+    if (scheduled && sessionStart && isScheduledOn(routine, sessionStart)) {
+        const planStart = new Date(sessionStart);
+        planStart.setHours(scheduled.hours, scheduled.minutes, 0, 0);
+        // Nur als Ziel nehmen, wenn die Session ungefähr zur geplanten Zeit läuft.
+        if (Math.abs(sessionStart - planStart) <= 2 * 60 * 60 * 1000) {
+            targetEnd = new Date(planStart.getTime() + plannedTotalMs);
+        }
+    }
+    if (!targetEnd && sessionStart) targetEnd = new Date(sessionStart.getTime() + plannedTotalMs);
+    const deltaMin = targetEnd ? Math.round((targetEnd - projectedEnd) / 60000) : 0;
+    const paceText =
+        deltaMin >= 1 ? `${deltaMin} Min. Vorsprung` : deltaMin <= -1 ? `${-deltaMin} Min. hinter Plan` : 'genau im Plan';
+    const paceColor = deltaMin <= -1 ? theme.colors.tertiary : theme.colors.primary;
     const timerColor = overtime ? theme.colors.tertiary : theme.colors.onSurface;
 
     return (
@@ -303,7 +420,21 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 ))}
             </View>
 
+            <View
+                style={styles.overall}
+                accessible
+                accessibilityLabel={`Alles fertig um etwa ${formatClockTime(projectedEnd)}, ${paceText}`}
+            >
+                <Icon source="flag-checkered" size={16} color={theme.colors.onSurfaceVariant} />
+                <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
+                    Fertig ca. {formatClockTime(projectedEnd)}
+                </Text>
+                <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>·</Text>
+                <Text variant="labelLarge" style={{ color: paceColor }}>{paceText}</Text>
+            </View>
+
             <ScrollView contentContainerStyle={styles.body}>
+                {!!current.icon && <Text style={styles.currentIcon}>{current.icon}</Text>}
                 <Text variant="labelLarge" style={[styles.eyebrow, { color: theme.colors.primary }]}>
                     Schritt {index + 1} von {activities.length}
                 </Text>
@@ -350,7 +481,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
                             ALS NÄCHSTES
                         </Text>
                         <Text variant="titleMedium" style={{ color: theme.colors.onSurface }} numberOfLines={1}>
-                            {next.name}
+                            {next.icon ? `${next.icon}  ` : ''}{next.name}
                         </Text>
                         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
                             {formatMinutes(next.duration)}
@@ -380,6 +511,18 @@ const StartedRoutineSession = ({ route, navigation }) => {
                             contentStyle={styles.tall}
                         >
                             {isPaused ? 'Fortsetzen' : 'Pause'}
+                        </Button>
+                    )}
+                    {hasTimer && (
+                        <Button
+                            mode="outlined"
+                            icon="plus"
+                            onPress={addMinute}
+                            style={styles.secondaryButton}
+                            contentStyle={styles.tall}
+                            accessibilityLabel="Eine Minute mehr für diesen Schritt"
+                        >
+                            1 Min.
                         </Button>
                     )}
                     <Button
@@ -512,6 +655,35 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 24,
+    },
+    overall: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+    },
+    currentIcon: {
+        fontSize: 56,
+        marginBottom: 8,
+    },
+    starsPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 20,
+        marginTop: 20,
+    },
+    saveFailed: {
+        alignItems: 'center',
+        marginTop: 16,
+    },
+    rewardsButton: {
+        marginBottom: 8,
     },
     finishedTitle: {
         fontWeight: '700',

@@ -4,6 +4,8 @@ import { TextInput } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker } from './ui';
+import { IconPicker } from './pickers';
+import { ACTIVITY_ICONS } from '../lib/appearance';
 
 export const validateActivity = (name, duration) => {
     if (!name.trim()) return 'Gib der Aktivität einen Namen.';
@@ -17,6 +19,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [duration, setDuration] = useState('5');
+    const [icon, setIcon] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -42,7 +45,8 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                     name: name.trim(),
                     description: description.trim(),
                     duration: parseInt(duration, 10),
-                    position: currentActivityCount + 1
+                    position: currentActivityCount + 1,
+                    icon
                 })
             });
 
@@ -91,6 +95,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                 style={styles.input}
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
+            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" />
         </FormDialog>
     );
 };
