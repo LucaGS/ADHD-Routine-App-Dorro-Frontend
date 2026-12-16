@@ -1,111 +1,111 @@
-import React, { useState } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
-import { Text, Surface, List, Switch, Divider, Button, useTheme } from 'react-native-paper';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { List, Switch, Button, SegmentedButtons, Text } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTheme as useCustomTheme } from '../context/ThemeContext';
+import { useTheme } from '../context/ThemeContext';
+import { SOUND_SETTING_KEY } from './StartedRoutineSession';
+import appConfig from '../app.json';
+
+const Section = ({ title, children, footer }) => {
+    const { theme } = useTheme();
+    return (
+        <View style={styles.sectionWrap}>
+            <Text variant="labelLarge" style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>
+                {title}
+            </Text>
+            <View style={[styles.section, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+                {children}
+            </View>
+            {!!footer && (
+                <Text variant="bodySmall" style={[styles.sectionFooter, { color: theme.colors.onSurfaceVariant }]}>
+                    {footer}
+                </Text>
+            )}
+        </View>
+    );
+};
 
 const SettingsScreen = ({ navigation }) => {
-    const [notifications, setNotifications] = useState(true);
-    const [sound, setSound] = useState(true);
-    const { isDarkMode, toggleTheme } = useCustomTheme();
-    const theme = useTheme();
+    const { theme, preference, setPreference } = useTheme();
+    const [soundEnabled, setSoundEnabled] = useState(true);
+
+    useEffect(() => {
+        AsyncStorage.getItem(SOUND_SETTING_KEY).then((v) => setSoundEnabled(v !== 'off'));
+    }, []);
+
+    const toggleSound = async (value) => {
+        setSoundEnabled(value);
+        await AsyncStorage.setItem(SOUND_SETTING_KEY, value ? 'on' : 'off');
+    };
 
     const handleLogout = async () => {
         try {
-            // Reset theme to light mode
-            await AsyncStorage.setItem('themePreference', 'light');
-            // Remove token
             await AsyncStorage.removeItem('token');
-            // Navigate to welcome screen
-            navigation.reset({
-                index: 0,
-                routes: [{ name: 'Welcome' }],
-            });
+            navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
         } catch (error) {
             console.error('Error during logout:', error);
         }
     };
 
+    const version = appConfig?.expo?.version ?? '1.0.0';
+
     return (
-        <ScrollView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-                <List.Section>
-                    <List.Subheader style={{ color: theme.colors.onSurfaceVariant }}>Benachrichtigungen</List.Subheader>
-                    <List.Item
-                        title="Push-Benachrichtigungen"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        right={() => (
-                            <Switch
-                                value={notifications}
-                                onValueChange={setNotifications}
-                            />
-                        )}
+        <ScrollView
+            style={{ backgroundColor: theme.colors.background }}
+            contentContainerStyle={styles.container}
+        >
+            <Section title="Darstellung" footer="„System“ folgt der Einstellung deines Geräts.">
+                <View style={styles.segmentWrap}>
+                    <SegmentedButtons
+                        value={preference}
+                        onValueChange={setPreference}
+                        buttons={[
+                            { value: 'system', label: 'System' },
+                            { value: 'light', label: 'Hell' },
+                            { value: 'dark', label: 'Dunkel' },
+                        ]}
                     />
-                    <List.Item
-                        title="Sound"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        right={() => (
-                            <Switch
-                                value={sound}
-                                onValueChange={setSound}
-                            />
-                        )}
-                    />
-                </List.Section>
-            </Surface>
+                </View>
+            </Section>
 
-            <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-                <List.Section>
-                    <List.Subheader style={{ color: theme.colors.onSurfaceVariant }}>Erscheinungsbild</List.Subheader>
-                    <List.Item
-                        title="Dunkles Theme"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        right={() => (
-                            <Switch
-                                value={isDarkMode}
-                                onValueChange={toggleTheme}
-                            />
-                        )}
-                    />
-                </List.Section>
-            </Surface>
+            <Section
+                title="Während einer Routine"
+                footer="Ein kurzer Ton zur Halbzeit und wenn die Zeit eines Schritts um ist."
+            >
+                <List.Item
+                    title="Erinnerungston"
+                    titleStyle={{ color: theme.colors.onSurface }}
+                    left={(props) => <List.Icon {...props} icon="bell-ring-outline" />}
+                    right={() => (
+                        <Switch
+                            value={soundEnabled}
+                            onValueChange={toggleSound}
+                            accessibilityLabel="Erinnerungston"
+                        />
+                    )}
+                    onPress={() => toggleSound(!soundEnabled)}
+                />
+            </Section>
 
-            <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-                <List.Section>
-                    <List.Subheader style={{ color: theme.colors.onSurfaceVariant }}>Konto</List.Subheader>
-                    <List.Item
-                        title="Profil bearbeiten"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        left={props => <List.Icon {...props} icon="account-edit" color={theme.colors.onSurfaceVariant} />}
-                        onPress={() => {/* TODO: Implement profile editing */}}
-                    />
-                    <List.Item
-                        title="Passwort ändern"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        left={props => <List.Icon {...props} icon="lock" color={theme.colors.onSurfaceVariant} />}
-                        onPress={() => {/* TODO: Implement password change */}}
-                    />
-                </List.Section>
-            </Surface>
-
-            <Surface style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-                <List.Section>
-                    <List.Subheader style={{ color: theme.colors.onSurfaceVariant }}>App-Informationen</List.Subheader>
-                    <List.Item
-                        title="Version"
-                        titleStyle={{ color: theme.colors.onSurface }}
-                        description="1.0.0"
-                        descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-                        left={props => <List.Icon {...props} icon="information" color={theme.colors.onSurfaceVariant} />}
-                    />
-                </List.Section>
-            </Surface>
+            <Section title="Info">
+                <List.Item
+                    title="Version"
+                    titleStyle={{ color: theme.colors.onSurface }}
+                    left={(props) => <List.Icon {...props} icon="information-outline" />}
+                    right={() => (
+                        <Text variant="bodyLarge" style={[styles.value, { color: theme.colors.onSurfaceVariant }]}>
+                            {version}
+                        </Text>
+                    )}
+                />
+            </Section>
 
             <Button
-                mode="contained"
+                mode="outlined"
                 onPress={handleLogout}
-                style={styles.logoutButton}
-                buttonColor={theme.colors.error}
+                textColor={theme.colors.error}
+                style={[styles.logoutButton, { borderColor: theme.colors.outlineVariant }]}
+                contentStyle={styles.tall}
             >
                 Abmelden
             </Button>
@@ -115,17 +115,40 @@ const SettingsScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
     container: {
-        flex: 1,
+        padding: 16,
+        paddingBottom: 40,
+        width: '100%',
+        maxWidth: 720,
+        alignSelf: 'center',
+    },
+    sectionWrap: {
+        marginBottom: 24,
+    },
+    sectionTitle: {
+        marginLeft: 16,
+        marginBottom: 6,
     },
     section: {
-        marginVertical: 8,
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        overflow: 'hidden',
+    },
+    sectionFooter: {
         marginHorizontal: 16,
-        borderRadius: 8,
-        elevation: 2,
+        marginTop: 6,
+    },
+    segmentWrap: {
+        padding: 12,
+    },
+    value: {
+        alignSelf: 'center',
     },
     logoutButton: {
-        margin: 16,
+        marginTop: 8,
+    },
+    tall: {
+        minHeight: 48,
     },
 });
 
-export default SettingsScreen; 
+export default SettingsScreen;

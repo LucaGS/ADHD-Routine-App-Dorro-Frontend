@@ -1,140 +1,154 @@
-import React, { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, TextInput, Button, Surface } from 'react-native-paper';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Text, TextInput, Button, HelperText } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BackendUrl } from '../constants';
-import 'react-native-gesture-handler';
+import { useTheme } from '../context/ThemeContext';
 
 const LoginScreen = ({ navigation }) => {
+  const { theme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState(false);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [secureTextEntry, setSecureTextEntry] = useState(true);
+  const passwordRef = useRef(null);
+
+  const canSubmit = email.trim().length > 0 && password.length > 0 && !loading;
 
   const handleLogin = async () => {
+    if (!canSubmit) return;
+    setLoading(true);
+    setError(null);
     try {
       const response = await fetch(`${BackendUrl}/api/v1/auth/authenticate`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: email.toLocaleLowerCase(),
-          password: password
-        })
+          email: email.trim().toLowerCase(),
+          password,
+        }),
       });
 
+      if (response.status === 401 || response.status === 403) {
+        setError('E-Mail oder Passwort stimmt nicht. Prüfe beides und versuche es noch einmal.');
+        return;
+      }
       if (!response.ok) {
-        throw new Error('Login failed');
+        throw new Error(`HTTP ${response.status}`);
       }
 
       const data = await response.json();
-      
-      if (data.token) {
-        await AsyncStorage.setItem('token', data.token);
-        console.log('Token saved successfully: ', data.token);
-        
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Main' }],
-        });
-      } else {
-        setLoginError(true);
+      if (!data.token) {
+        setError('E-Mail oder Passwort stimmt nicht. Prüfe beides und versuche es noch einmal.');
+        return;
       }
-    } catch (error) {
-      console.error('Login error:', error);
-      setLoginError(true);
+
+      await AsyncStorage.setItem('token', data.token);
+      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+    } catch (err) {
+      console.error('Login error:', err);
+      setError('Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es erneut.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Surface style={styles.surface} elevation={4}>
-        <Text variant="headlineMedium" style={styles.title}>Anmelden</Text>
-        
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <Text variant="bodyLarge" style={[styles.intro, { color: theme.colors.onSurfaceVariant }]}>
+          Schön, dass du wieder da bist.
+        </Text>
+
         <TextInput
           mode="outlined"
           label="E-Mail"
           value={email}
-          onChangeText={(text) => setEmail(text.toLowerCase())}
+          onChangeText={setEmail}
           autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          textContentType="username"
+          autoComplete="email"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
           style={styles.input}
-          
         />
 
         <TextInput
+          ref={passwordRef}
           mode="outlined"
           label="Passwort"
           value={password}
           onChangeText={setPassword}
           secureTextEntry={secureTextEntry}
+          textContentType="password"
+          autoComplete="current-password"
+          returnKeyType="go"
+          onSubmitEditing={handleLogin}
           right={
             <TextInput.Icon
-              icon={secureTextEntry ? "eye" : "eye-off"}
+              icon={secureTextEntry ? 'eye' : 'eye-off'}
               onPress={() => setSecureTextEntry(!secureTextEntry)}
+              accessibilityLabel={secureTextEntry ? 'Passwort anzeigen' : 'Passwort verbergen'}
             />
           }
           style={styles.input}
         />
 
+        <HelperText type="error" visible={!!error} accessibilityLiveRegion="polite">
+          {error}
+        </HelperText>
+
         <Button
           mode="contained"
           onPress={handleLogin}
-          style={styles.button}
+          loading={loading}
+          disabled={!canSubmit}
+          contentStyle={styles.buttonContent}
+          labelStyle={styles.buttonLabel}
         >
           Anmelden
         </Button>
 
-        {loginError && (
-          <Text style={styles.errorText}>
-            Ungültiger Benutzername oder Passwort.
-          </Text>
-        )}
-
         <Button
           mode="text"
-          onPress={() => navigation.navigate('Signup')}
+          onPress={() => navigation.replace('Signup')}
+          contentStyle={styles.buttonContent}
           style={styles.linkButton}
         >
-          Noch kein Konto? Registrieren
+          Noch kein Konto? Konto erstellen
         </Button>
-      </Surface>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#f8f9fa',
-  },
-  surface: {
-    padding: 20,
-    borderRadius: 10,
+    padding: 24,
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 480,
+    alignSelf: 'center',
   },
-  title: {
-    textAlign: 'center',
-    marginBottom: 30,
+  intro: {
+    marginBottom: 24,
   },
   input: {
-    marginBottom: 15,
+    marginBottom: 12,
   },
-  button: {
-    marginTop: 10,
-    paddingVertical: 5,
+  buttonContent: {
+    minHeight: 52,
+  },
+  buttonLabel: {
+    fontSize: 17,
   },
   linkButton: {
-    marginTop: 15,
-  },
-  errorText: {
-    color: 'red',
-    textAlign: 'center',
-    marginTop: 10,
+    marginTop: 8,
   },
 });
 
