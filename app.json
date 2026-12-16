@@ -48,6 +48,7 @@
     },
     "owner": "lucags",
     "plugins": [
+      "./plugins/withFirebaseNotificationColor",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
       [
