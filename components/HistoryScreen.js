@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/api';
 import { computeStats, computeAchievements } from '../lib/achievements';
 import { dayKey, formatClockTime, WEEKDAYS } from '../lib/schedule';
 import { EmptyState, ErrorBanner } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const StatTile = ({ value, label }) => {
     const { theme } = useTheme();
@@ -34,6 +35,8 @@ const minutes = (sec) => Math.max(0, Math.round((sec || 0) / 60));
 // Verlauf: Serien, Zahlen, Erfolge und alle Durchläufe nach Tagen.
 const HistoryScreen = () => {
     const { theme } = useTheme();
+    // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+    const insets = useSafeAreaInsets();
     const [runs, setRuns] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -140,7 +143,7 @@ const HistoryScreen = () => {
     return (
         <SectionList
             style={{ backgroundColor: theme.colors.background }}
-            contentContainerStyle={styles.container}
+            contentContainerStyle={[styles.container, { paddingBottom: 40 + insets.bottom }]}
             sections={sections}
             keyExtractor={(item) => String(item.id)}
             ListHeaderComponent={header}

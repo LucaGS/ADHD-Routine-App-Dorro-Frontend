@@ -5,9 +5,12 @@ import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const LoginScreen = ({ navigation }) => {
   const { theme } = useTheme();
+  // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -61,7 +64,7 @@ const LoginScreen = ({ navigation }) => {
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <Text variant="bodyLarge" style={[styles.intro, { color: theme.colors.onSurfaceVariant }]}>
           Schön, dass du wieder da bist.
         </Text>

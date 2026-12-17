@@ -73,7 +73,10 @@ export const FormDialog = ({
     return (
         <Portal>
             <Dialog visible onDismiss={loading ? undefined : onDismiss} style={styles.dialog}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.dialogBody}
+                >
                     <Dialog.Title style={{ color: theme.colors.onSurface }}>{title}</Dialog.Title>
                     <Dialog.ScrollArea style={styles.scrollArea}>
                         {/* Android scrollt sonst bei jedem Neu-Layout zurück zum fokussierten
@@ -224,10 +227,16 @@ const styles = StyleSheet.create({
     bannerText: {
         flex: 1,
     },
+    // Ohne flexShrink wächst ein langer Dialog über den Bildschirm hinaus und
+    // die Buttons unten verschwinden (v. a. auf kleinen Android-Displays).
     dialog: {
         maxWidth: 520,
         width: '92%',
         alignSelf: 'center',
+        flexShrink: 1,
+    },
+    dialogBody: {
+        flexShrink: 1,
     },
     scrollArea: {
         paddingHorizontal: 0,

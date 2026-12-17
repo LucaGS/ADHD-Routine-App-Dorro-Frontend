@@ -7,10 +7,13 @@ import { describeSchedule } from '../lib/schedule';
 import { withAlpha } from '../lib/appearance';
 import { apiFetch } from '../lib/api';
 import { formatMinutes } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Vorlagen-Bibliothek: ansehen, übernehmen, danach frei anpassen.
 const TemplatesScreen = ({ navigation }) => {
     const { theme } = useTheme();
+    // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+    const insets = useSafeAreaInsets();
     const [selected, setSelected] = useState(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
@@ -59,7 +62,7 @@ const TemplatesScreen = ({ navigation }) => {
 
     return (
         <>
-            <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.container}>
+            <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={[styles.container, { paddingBottom: 40 + insets.bottom }]}>
                 <Text variant="bodyLarge" style={[styles.intro, { color: theme.colors.onSurfaceVariant }]}>
                     Such dir einen Startpunkt aus. Danach kannst du jeden Schritt, jede Dauer und den Zeitplan ändern.
                 </Text>
@@ -161,6 +164,8 @@ const styles = StyleSheet.create({
         maxWidth: 520,
         width: '92%',
         alignSelf: 'center',
+        // Lange Vorlagen scrollen, die Buttons bleiben sichtbar.
+        flexShrink: 1,
     },
     scrollArea: {
         paddingHorizontal: 0,

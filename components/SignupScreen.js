@@ -5,11 +5,14 @@ import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const MIN_PASSWORD_LENGTH = 8;
 
 const SignupScreen = ({ navigation }) => {
   const { theme } = useTheme();
+  // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+  const insets = useSafeAreaInsets();
   const [firstname, setFirstname] = useState('');
   const [lastname, setLastname] = useState('');
   const [email, setEmail] = useState('');
@@ -76,7 +79,7 @@ const SignupScreen = ({ navigation }) => {
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.row}>
           <TextInput
             mode="outlined"
