@@ -31,6 +31,11 @@ const Section = ({ title, children, footer }) => {
     );
 };
 
+const preview = async (id) => {
+    const ok = await playPreview(id);
+    if (!ok) Alert.alert('Ton nicht abspielbar', 'Der Ton konnte auf diesem Gerät nicht abgespielt werden.');
+};
+
 // Aufklappbare Tonauswahl: Tippen auf einen Ton wählt ihn und spielt ihn
 // einmal vor, der Play-Knopf hört nur vor.
 const SoundPicker = ({ title, icon, value, onChange, open, onToggle }) => {
@@ -74,7 +79,7 @@ const SoundPicker = ({ title, icon, value, onChange, open, onToggle }) => {
                                         <IconButton
                                             icon="play-circle-outline"
                                             accessibilityLabel={`${option.label} vorhören`}
-                                            onPress={() => playPreview(option.id)}
+                                            onPress={() => preview(option.id)}
                                             style={styles.previewButton}
                                         />
                                     )
@@ -82,7 +87,7 @@ const SoundPicker = ({ title, icon, value, onChange, open, onToggle }) => {
                                 onPress={() => {
                                     onChange(option.id);
                                     if (silent) stopPreview();
-                                    else playPreview(option.id);
+                                    else preview(option.id);
                                 }}
                                 accessibilityRole="radio"
                                 accessibilityState={{ selected }}
