@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { apiFetch } from '../lib/api';
 import { EmptyState, ErrorBanner, FormDialog, TextField } from './ui';
 import { IconPicker } from './pickers';
+import { openIdeaGroups } from '../lib/rewardIdeas';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const REWARD_ICONS = ['🍦', '🎮', '📺', '☕', '🍫', '🛁', '🎧', '📖', '🛍️', '🌳', '🍕', '😴'];
@@ -63,7 +64,12 @@ const RewardDialog = ({ reward, onClose, onSaved, onDelete }) => {
                 autoFocus={!reward}
                 style={styles.input}
             />
-            <IconPicker value={icon} onChange={setIcon} icons={REWARD_ICONS} />
+            <IconPicker
+                value={icon}
+                onChange={setIcon}
+                // Übernommene Ideen haben evtl. ein Symbol, das nicht in der Auswahl ist.
+                icons={!reward?.icon || REWARD_ICONS.includes(reward.icon) ? REWARD_ICONS : [reward.icon, ...REWARD_ICONS]}
+            />
             <Text variant="labelLarge" style={styles.costLabel}>Preis in Sternen</Text>
             <View style={styles.chips}>
                 {COST_PRESETS.map((c) => (
@@ -105,6 +111,8 @@ const RewardsScreen = () => {
     const [error, setError] = useState(null);
     const [editing, setEditing] = useState(null); // null | 'new' | reward
     const [snackbar, setSnackbar] = useState(null);
+    const [showIdeas, setShowIdeas] = useState(false);
+    const [adopting, setAdopting] = useState(null); // Name der Idee, die gerade angelegt wird
 
     const load = useCallback(async () => {
         try {
@@ -150,6 +158,22 @@ const RewardsScreen = () => {
         );
     };
 
+    // Idee mit einem Tipp als eigene Belohnung anlegen.
+    const adoptIdea = async (idea) => {
+        if (adopting) return;
+        setAdopting(idea.name);
+        try {
+            await apiFetch('/api/v1/Reward', { method: 'POST', body: idea });
+            setSnackbar(`„${idea.name}“ ist jetzt bei deinen Belohnungen.`);
+            await load();
+        } catch (err) {
+            console.error('Error adopting reward idea:', err);
+            setSnackbar('Die Idee konnte nicht übernommen werden. Versuche es erneut.');
+        } finally {
+            setAdopting(null);
+        }
+    };
+
     const remove = (reward) => {
         Alert.alert(`„${reward.name}“ löschen?`, 'Deine Sterne bleiben erhalten.', [
             { text: 'Abbrechen', style: 'cancel' },
@@ -169,6 +193,10 @@ const RewardsScreen = () => {
             },
         ]);
     };
+
+    const ideaGroups = openIdeaGroups(rewards);
+    // Ohne eigene Belohnungen sind die Ideen gleich offen.
+    const ideasOpen = rewards.length === 0 || showIdeas;
 
     if (loading) {
         return (
@@ -207,8 +235,8 @@ const RewardsScreen = () => {
                     <EmptyState
                         icon="gift-outline"
                         title="Was motiviert dich?"
-                        message="Leg fest, womit du dich belohnst, zum Beispiel eine Folge deiner Serie oder ein Eis. Dann weißt du, wofür du sammelst."
-                        actionLabel="Belohnung anlegen"
+                        message="Leg fest, womit du dich belohnst, oder übernimm unten eine Idee. Dann weißt du, wofür du sammelst."
+                        actionLabel="Eigene Belohnung anlegen"
                         onAction={() => setEditing('new')}
                     />
                 ) : (
@@ -246,6 +274,59 @@ const RewardsScreen = () => {
                             Belohnung hinzufügen
                         </Button>
                     </>
+                )}
+
+                {ideaGroups.length > 0 && (
+                    <View style={styles.ideas}>
+                        <Pressable
+                            onPress={() => setShowIdeas((v) => !v)}
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: ideasOpen }}
+                            style={styles.ideasHeader}
+                        >
+                            <Icon source="lightbulb-on-outline" size={22} color={theme.colors.primary} />
+                            <View style={styles.flex}>
+                                <Text variant="titleMedium" style={{ color: theme.colors.onSurface }}>Ideen zum Übernehmen</Text>
+                                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                                    Entspannt und ohne Anstrengung. Tippen zum Übernehmen.
+                                </Text>
+                            </View>
+                            {rewards.length > 0 && (
+                                <Icon source={ideasOpen ? 'chevron-up' : 'chevron-down'} size={24} color={theme.colors.onSurfaceVariant} />
+                            )}
+                        </Pressable>
+                        {ideasOpen && ideaGroups.map((g) => (
+                            <View key={g.key}>
+                                <Text variant="labelLarge" style={[styles.groupTitle, { color: theme.colors.onSurface }]}>
+                                    {g.title}
+                                    <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>{`  ·  ${g.hint}`}</Text>
+                                </Text>
+                                {g.ideas.map((idea) => (
+                                    <Pressable
+                                        key={idea.name}
+                                        onPress={() => adoptIdea(idea)}
+                                        disabled={!!adopting}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`${idea.name}, ${idea.cost} Sterne, übernehmen`}
+                                        style={[styles.idea, { backgroundColor: theme.colors.surfaceVariant, opacity: adopting && adopting !== idea.name ? 0.6 : 1 }]}
+                                    >
+                                        <Text style={styles.ideaIcon}>{idea.icon}</Text>
+                                        <Text variant="bodyLarge" style={[styles.flex, { color: theme.colors.onSurface }]} numberOfLines={2}>
+                                            {idea.name}
+                                        </Text>
+                                        <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>{idea.cost} ★</Text>
+                                        {adopting === idea.name ? (
+                                            <ActivityIndicator size={20} style={styles.ideaSpinner} />
+                                        ) : (
+                                            <View style={styles.ideaAdd}>
+                                                <Icon source="plus-circle" size={24} color={theme.colors.primary} />
+                                            </View>
+                                        )}
+                                    </Pressable>
+                                ))}
+                            </View>
+                        ))}
+                    </View>
                 )}
 
                 {summary.recentRedemptions?.length > 0 && (
@@ -354,6 +435,42 @@ const styles = StyleSheet.create({
     },
     input: {
         marginBottom: 12,
+    },
+    ideas: {
+        marginTop: 20,
+    },
+    ideasHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+        minHeight: 48,
+    },
+    groupTitle: {
+        marginTop: 14,
+        marginBottom: 6,
+        marginLeft: 4,
+    },
+    idea: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 14,
+        paddingLeft: 12,
+        paddingVertical: 2,
+        marginBottom: 8,
+        gap: 10,
+        minHeight: 52,
+    },
+    ideaIcon: {
+        fontSize: 24,
+    },
+    ideaAdd: {
+        width: 48,
+        alignItems: 'center',
+    },
+    ideaSpinner: {
+        width: 48,
     },
     costLabel: {
         marginBottom: 8,
