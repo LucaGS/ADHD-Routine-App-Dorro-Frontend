@@ -71,7 +71,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const { height: windowHeight } = useWindowDimensions();
     const compact = windowHeight < 760;
     const imageHeight = Math.round(Math.min(160, Math.max(72, windowHeight * 0.16)));
-    const timerSize = compact ? 56 : 68;
+    const timerSize = compact ? 48 : 56;
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -648,7 +648,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         width: '100%',
         maxWidth: 420,
-        marginTop: 12,
+        marginTop: 4,
     },
     timer: {
         fontWeight: '300',
