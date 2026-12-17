@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { List, Switch, Button, SegmentedButtons, Text } from 'react-native-paper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logout } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
 import { SOUND_SETTING_KEY } from './StartedRoutineSession';
 import appConfig from '../app.json';
+import { apiFetch, getToken } from '../lib/api';
+import { registerPushToken } from '../utils/pushToken';
 
 const Section = ({ title, children, footer }) => {
     const { theme } = useTheme();
@@ -29,6 +31,7 @@ const Section = ({ title, children, footer }) => {
 const SettingsScreen = ({ navigation }) => {
     const { theme, preference, setPreference } = useTheme();
     const [soundEnabled, setSoundEnabled] = useState(true);
+    const [sendingTest, setSendingTest] = useState(false);
 
     useEffect(() => {
         AsyncStorage.getItem(SOUND_SETTING_KEY).then((v) => setSoundEnabled(v !== 'off'));
@@ -37,6 +40,31 @@ const SettingsScreen = ({ navigation }) => {
     const toggleSound = async (value) => {
         setSoundEnabled(value);
         await AsyncStorage.setItem(SOUND_SETTING_KEY, value ? 'on' : 'off');
+    };
+
+    // Meldet das Gerät (erneut) am Server an und lässt den Server eine Push-Nachricht schicken.
+    const sendTestPush = async () => {
+        setSendingTest(true);
+        try {
+            const token = await registerPushToken(await getToken());
+            if (!token) {
+                Alert.alert('Nicht möglich', 'Bitte erlaube Benachrichtigungen für Dorroo und versuche es erneut.');
+                return;
+            }
+            const result = await apiFetch('/api/v1/push/test', { method: 'POST' });
+            if (result?.sent > 0) {
+                Alert.alert('Gesendet', 'Die Test-Benachrichtigung sollte in ein paar Sekunden ankommen.');
+            } else if (!result?.devices) {
+                Alert.alert('Kein Gerät gefunden', 'Dein Gerät ist noch nicht am Server angemeldet. Versuche es gleich noch einmal.');
+            } else {
+                Alert.alert('Fehlgeschlagen', `Der Push-Dienst meldet: ${(result.errors ?? []).join(', ') || 'unbekannter Fehler'}`);
+            }
+        } catch (error) {
+            console.error('Test-Push fehlgeschlagen:', error);
+            Alert.alert('Fehlgeschlagen', 'Der Server war nicht erreichbar. Bitte später erneut versuchen.');
+        } finally {
+            setSendingTest(false);
+        }
     };
 
     const handleLogout = async () => {
@@ -86,6 +114,19 @@ const SettingsScreen = ({ navigation }) => {
                         />
                     )}
                     onPress={() => toggleSound(!soundEnabled)}
+                />
+            </Section>
+
+            <Section
+                title="Benachrichtigungen"
+                footer="Schickt eine Nachricht über den Server an dieses Gerät."
+            >
+                <List.Item
+                    title={sendingTest ? 'Wird gesendet …' : 'Test-Benachrichtigung senden'}
+                    titleStyle={{ color: theme.colors.onSurface }}
+                    left={(props) => <List.Icon {...props} icon="bell-outline" />}
+                    onPress={sendingTest ? undefined : sendTestPush}
+                    disabled={sendingTest}
                 />
             </Section>
 
