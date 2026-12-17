@@ -81,7 +81,11 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                 label="Was ist zu tun?"
                 placeholder="z. B. Zähne putzen"
                 value={name}
-                onChangeText={(text) => { setName(text); setError(null); }}
+                onChangeText={(text) => { setName(text.replace(/\n/g, ' ')); setError(null); }}
+                // Lange Namen umbrechen statt seitlich zu scrollen, Enter schließt die Tastatur
+                multiline
+                submitBehavior="blurAndSubmit"
+                returnKeyType="done"
                 autoFocus
                 autoCapitalize="sentences"
                 maxLength={100}
