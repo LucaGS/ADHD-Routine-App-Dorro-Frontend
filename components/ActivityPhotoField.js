@@ -11,6 +11,19 @@ const ActivityPhotoField = ({ value, onChange }) => {
     const { theme } = useTheme();
     const [saving, setSaving] = useState(false);
 
+    const savePickedAsset = async (asset) => {
+        try {
+            setSaving(true);
+            const { localUri, fileName } = await saveCameraAssetAsActivityImage(asset.uri, asset.mimeType ?? asset.fileName);
+            onChange({ uri: localUri, name: fileName });
+        } catch (err) {
+            console.error('[ActivityPhotoField] error saving photo', err);
+            Alert.alert('Foto nicht gespeichert', 'Das Foto konnte nicht gespeichert werden. Versuche es erneut.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const takePhoto = async () => {
         if (Platform.OS === 'web') {
             Alert.alert('Nicht verfügbar', 'Die Kamera kann im Web nicht genutzt werden.');
@@ -29,16 +42,28 @@ const ActivityPhotoField = ({ value, onChange }) => {
             quality: 0.85,
         });
         if (result.canceled || !result.assets?.length) return;
+        await savePickedAsset(result.assets[0]);
+    };
+
+    // Bild aus der Galerie. Android nutzt dafür den System-Bildauswähler,
+    // dafür braucht die App keine Speicher-Berechtigung.
+    const pickFromGallery = async () => {
+        if (Platform.OS === 'web') {
+            Alert.alert('Nicht verfügbar', 'Die Galerie kann im Web nicht genutzt werden.');
+            return;
+        }
 
         try {
-            setSaving(true);
-            const { localUri, fileName } = await saveCameraAssetAsActivityImage(result.assets[0].uri);
-            onChange({ uri: localUri, name: fileName });
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                quality: 0.85,
+            });
+            if (result.canceled || !result.assets?.length) return;
+            await savePickedAsset(result.assets[0]);
         } catch (err) {
-            console.error('[ActivityPhotoField] error saving photo', err);
-            Alert.alert('Foto nicht gespeichert', 'Das Foto konnte nicht gespeichert werden. Versuche es erneut.');
-        } finally {
-            setSaving(false);
+            console.error('[ActivityPhotoField] error opening gallery', err);
+            Alert.alert('Galerie nicht verfügbar', 'Die Galerie konnte nicht geöffnet werden. Versuche es erneut.');
         }
     };
 
@@ -64,6 +89,9 @@ const ActivityPhotoField = ({ value, onChange }) => {
                     <View style={styles.buttons}>
                         <Button compact mode="text" icon="camera-outline" onPress={takePhoto} disabled={saving}>
                             {value?.uri ? 'Neues Foto' : 'Foto aufnehmen'}
+                        </Button>
+                        <Button compact mode="text" icon="image-multiple-outline" onPress={pickFromGallery} disabled={saving}>
+                            Aus Galerie
                         </Button>
                         {!!value?.uri && (
                             <Button

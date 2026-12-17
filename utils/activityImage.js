@@ -31,9 +31,18 @@ export const buildActivityImagePath = (fileName) => {
   return `${dir}/${fileName}`;
 };
 
-export const saveCameraAssetAsActivityImage = async (assetUri) => {
+// Dateiendung aus Dateiname oder MIME-Typ (z. B. "IMG_1.png", "image/webp").
+// Kamerafotos und unbekannte Formate landen als .jpg.
+const pickExtension = (hint) => {
+  const match = /(?:\.|\/)(jpe?g|png|webp|gif|heic|heif)$/i.exec(hint ?? '');
+  if (!match) return 'jpg';
+  const ext = match[1].toLowerCase();
+  return ext === 'jpeg' ? 'jpg' : ext;
+};
+
+export const saveCameraAssetAsActivityImage = async (assetUri, nameHint) => {
   const dir = await ensureActivityImageDir();
-  const fileName = `activity-${Date.now()}.jpg`;
+  const fileName = `activity-${Date.now()}.${pickExtension(nameHint)}`;
   const destination = `${dir}/${fileName}`;
   await FileSystem.copyAsync({ from: assetUri, to: destination });
   return { fileName, localUri: destination };
