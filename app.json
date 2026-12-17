@@ -63,7 +63,16 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#0F766E"
+          "color": "#0F766E",
+          "sounds": [
+            "./assets/sounds/klassik.wav",
+            "./assets/sounds/glocke.wav",
+            "./assets/sounds/gong.wav",
+            "./assets/sounds/pling.wav",
+            "./assets/sounds/erfolg.wav",
+            "./assets/sounds/windspiel.wav",
+            "./assets/sounds/wecker.wav"
+          ]
         }
       ],
       "./plugins/withReleaseSigning"

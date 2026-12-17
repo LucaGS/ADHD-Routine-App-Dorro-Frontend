@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { List, Switch, Button, SegmentedButtons, Text } from 'react-native-paper';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { List, Button, SegmentedButtons, Text, IconButton } from 'react-native-paper';
 import { logout } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
-import { SOUND_SETTING_KEY } from './StartedRoutineSession';
+import {
+    SOUND_OPTIONS, NO_SOUND, END_SOUND_KEY, HALFWAY_SOUND_KEY,
+    loadSoundSettings, saveSoundSetting, soundLabel, playPreview, stopPreview,
+} from '../lib/sounds';
 import appConfig from '../app.json';
 import { apiFetch, getToken } from '../lib/api';
 import { registerPushToken } from '../utils/pushToken';
@@ -29,20 +31,93 @@ const Section = ({ title, children, footer }) => {
     );
 };
 
+// Aufklappbare Tonauswahl: Tippen auf einen Ton wählt ihn und spielt ihn
+// einmal vor, der Play-Knopf hört nur vor.
+const SoundPicker = ({ title, icon, value, onChange, open, onToggle }) => {
+    const { theme } = useTheme();
+    return (
+        <>
+            <List.Item
+                title={title}
+                description={soundLabel(value)}
+                titleStyle={{ color: theme.colors.onSurface }}
+                descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+                left={(props) => <List.Icon {...props} icon={icon} />}
+                right={(props) => <List.Icon {...props} icon={open ? 'chevron-up' : 'chevron-down'} />}
+                onPress={onToggle}
+                accessibilityState={{ expanded: open }}
+                accessibilityHint="Ton auswählen"
+            />
+            {open && (
+                <View accessibilityRole="radiogroup" style={styles.soundList}>
+                    {SOUND_OPTIONS.map((option) => {
+                        const selected = option.id === value;
+                        const silent = option.id === NO_SOUND;
+                        return (
+                            <List.Item
+                                key={option.id}
+                                title={option.label}
+                                titleStyle={{
+                                    color: selected ? theme.colors.primary : theme.colors.onSurface,
+                                    fontWeight: selected ? '600' : '400',
+                                }}
+                                style={styles.soundOption}
+                                left={(props) => (
+                                    <List.Icon
+                                        {...props}
+                                        color={selected ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                                        icon={selected ? 'radiobox-marked' : 'radiobox-blank'}
+                                    />
+                                )}
+                                right={() =>
+                                    silent ? null : (
+                                        <IconButton
+                                            icon="play-circle-outline"
+                                            accessibilityLabel={`${option.label} vorhören`}
+                                            onPress={() => playPreview(option.id)}
+                                            style={styles.previewButton}
+                                        />
+                                    )
+                                }
+                                onPress={() => {
+                                    onChange(option.id);
+                                    if (silent) stopPreview();
+                                    else playPreview(option.id);
+                                }}
+                                accessibilityRole="radio"
+                                accessibilityState={{ selected }}
+                            />
+                        );
+                    })}
+                </View>
+            )}
+        </>
+    );
+};
+
 const SettingsScreen = ({ navigation }) => {
     const { theme, preference, setPreference } = useTheme();
     // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
     const insets = useSafeAreaInsets();
-    const [soundEnabled, setSoundEnabled] = useState(true);
+    const [sounds, setSounds] = useState({ end: 'klassik', halfway: 'klassik' });
+    const [openPicker, setOpenPicker] = useState(null); // 'end' | 'halfway' | null
     const [sendingTest, setSendingTest] = useState(false);
 
     useEffect(() => {
-        AsyncStorage.getItem(SOUND_SETTING_KEY).then((v) => setSoundEnabled(v !== 'off'));
+        loadSoundSettings().then(setSounds);
+        return () => {
+            stopPreview();
+        };
     }, []);
 
-    const toggleSound = async (value) => {
-        setSoundEnabled(value);
-        await AsyncStorage.setItem(SOUND_SETTING_KEY, value ? 'on' : 'off');
+    const chooseSound = (moment, id) => {
+        setSounds((prev) => ({ ...prev, [moment]: id }));
+        saveSoundSetting(moment === 'end' ? END_SOUND_KEY : HALFWAY_SOUND_KEY, id);
+    };
+
+    const togglePicker = (moment) => {
+        stopPreview();
+        setOpenPicker((current) => (current === moment ? null : moment));
     };
 
     // Meldet das Gerät (erneut) am Server an und lässt den Server eine Push-Nachricht schicken.
@@ -102,21 +177,25 @@ const SettingsScreen = ({ navigation }) => {
             </Section>
 
             <Section
-                title="Während einer Routine"
-                footer="Ein kurzer Ton zur Halbzeit und wenn die Zeit eines Schritts um ist."
+                title="Töne während einer Routine"
+                footer="Der Ton bei „Zeit ist um“ kommt auch, wenn die App im Hintergrund ist oder das Display aus ist."
             >
-                <List.Item
-                    title="Erinnerungston"
-                    titleStyle={{ color: theme.colors.onSurface }}
-                    left={(props) => <List.Icon {...props} icon="bell-ring-outline" />}
-                    right={() => (
-                        <Switch
-                            value={soundEnabled}
-                            onValueChange={toggleSound}
-                            accessibilityLabel="Erinnerungston"
-                        />
-                    )}
-                    onPress={() => toggleSound(!soundEnabled)}
+                <SoundPicker
+                    title="Wenn die Zeit um ist"
+                    icon="bell-ring-outline"
+                    value={sounds.end}
+                    onChange={(id) => chooseSound('end', id)}
+                    open={openPicker === 'end'}
+                    onToggle={() => togglePicker('end')}
+                />
+                <View style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]} />
+                <SoundPicker
+                    title="Zur Halbzeit"
+                    icon="timer-sand"
+                    value={sounds.halfway}
+                    onChange={(id) => chooseSound('halfway', id)}
+                    open={openPicker === 'halfway'}
+                    onToggle={() => togglePicker('halfway')}
                 />
             </Section>
 
@@ -188,6 +267,20 @@ const styles = StyleSheet.create({
     },
     value: {
         alignSelf: 'center',
+    },
+    divider: {
+        height: StyleSheet.hairlineWidth,
+        marginLeft: 16,
+    },
+    soundList: {
+        paddingBottom: 4,
+    },
+    soundOption: {
+        paddingLeft: 24,
+        paddingVertical: 2,
+    },
+    previewButton: {
+        margin: 0,
     },
     logoutButton: {
         marginTop: 8,
