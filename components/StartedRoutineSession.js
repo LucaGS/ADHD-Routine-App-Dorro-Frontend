@@ -8,7 +8,8 @@ import { useTheme } from '../context/ThemeContext';
 import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { buildActivityImagePath } from '../utils/activityImage';
 import { apiFetch } from '../lib/api';
-import { scheduleStepEnd, cancelStepEnd } from '../lib/notifications';
+import { rescheduleStepEnds, clearStepEnds } from '../lib/notifications';
+import { loadActiveSession, saveActiveSession, clearActiveSession } from '../lib/activeSession';
 import { loadSoundSettings, loadSound, NO_SOUND } from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
 
@@ -58,11 +59,12 @@ const ToolButton = ({ icon, label, onPress, accessibilityLabel }) => {
 };
 
 // Der Fokus-Screen: immer nur ein Schritt, eine große Uhr, ein klarer
-// nächster Knopf. Läuft die Zeit ab, ertönt ein Ton und es geht automatisch
-// zum nächsten Schritt. Die Uhr rechnet über Zeitstempel, läuft also auch
-// richtig weiter, wenn die App kurz im Hintergrund war.
+// nächster Knopf. Läuft die Zeit ab, ertönt ein Ton und die Uhr zählt als
+// Überzeit weiter, bis man den Schritt selbst bestätigt. Die Uhr rechnet über Zeitstempel und der Stand wird
+// auf dem Gerät gespeichert: Nach dem Wechsel in eine andere App oder einem
+// Neustart geht es genau dort weiter, die Zeit dazwischen zählt mit.
 const StartedRoutineSession = ({ route, navigation }) => {
-    const { routineId, routine } = route.params || {};
+    const { routineId, routineName, routine } = route.params || {};
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
     // Alles soll ohne Scrollen auf einen Bildschirm passen, auch auf kleinen
@@ -100,6 +102,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const stepNotificationRef = useRef(null);
     const runPayloadRef = useRef(null);
     const skippedRef = useRef(0);
+    const [soundsReady, setSoundsReady] = useState(false);
 
     // --- Daten ---------------------------------------------------------------
     const fetchActivities = useCallback(async () => {
@@ -109,6 +112,13 @@ const StartedRoutineSession = ({ route, navigation }) => {
             return;
         }
         setLoading(true);
+        // Läuft diese Routine schon? Dann genau dort weitermachen.
+        const saved = await loadActiveSession();
+        if (saved && saved.routineId === routineId) {
+            restoreSession(saved);
+            setLoading(false);
+            return;
+        }
         try {
             const token = await getToken();
             const response = await fetch(`${BackendUrl}/api/v1/Activity/routine/${routineId}`, {
@@ -134,10 +144,18 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
             setActivities(mapped);
             setError(null);
+            setIndex(0);
+            setSkipped(0);
+            skippedRef.current = 0;
+            setExtraMs(0);
+            setFinished(false);
             setElapsedBefore(0);
+            setNow(Date.now());
             setRunStartedAt(Date.now());
             sessionStartRef.current = new Date();
             activeMsRef.current = 0;
+            halfwayPlayedRef.current = false;
+            endPlayedRef.current = false;
         } catch (err) {
             console.error('Error fetching activities:', err);
             setError('Die Schritte konnten nicht geladen werden.');
@@ -145,6 +163,28 @@ const StartedRoutineSession = ({ route, navigation }) => {
             setLoading(false);
         }
     }, [routineId]);
+
+    const restoreSession = (saved) => {
+        const savedIndex = Math.min(Math.max(0, saved.index ?? 0), saved.activities.length - 1);
+        const step = saved.activities[savedIndex];
+        const stepMs = (step?.duration ?? 0) * 60 * 1000 + (saved.extraMs ?? 0);
+        const elapsed = (saved.elapsedBefore ?? 0) + (saved.runStartedAt ? Math.max(0, Date.now() - saved.runStartedAt) : 0);
+        setActivities(saved.activities);
+        setIndex(savedIndex);
+        setSkipped(saved.skipped ?? 0);
+        skippedRef.current = saved.skipped ?? 0;
+        setExtraMs(saved.extraMs ?? 0);
+        setElapsedBefore(saved.elapsedBefore ?? 0);
+        setRunStartedAt(saved.runStartedAt ?? null);
+        setNow(Date.now());
+        setFinished(false);
+        sessionStartRef.current = saved.sessionStart ? new Date(saved.sessionStart) : new Date();
+        activeMsRef.current = saved.activeMs ?? 0;
+        // Ton für Halbzeit nicht nachholen, wenn sie schon vorbei ist.
+        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs / 2;
+        endPlayedRef.current = stepMs > 0 && elapsed >= stepMs;
+        setError(null);
+    };
 
     useEffect(() => {
         fetchActivities();
@@ -172,6 +212,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
             } catch (err) {
                 console.error('Error loading sound:', err);
             }
+            if (!cancelled) setSoundsReady(true);
         })();
         return () => {
             cancelled = true;
@@ -205,17 +246,22 @@ const StartedRoutineSession = ({ route, navigation }) => {
         if (!hasTimer || finished) return;
         if (!halfwayPlayedRef.current && elapsedMs >= durationMs / 2 && remainingMs > 0) {
             halfwayPlayedRef.current = true;
-            playSound('halfway');
+            // Nach Rückkehr aus dem Hintergrund keinen verspäteten Ton.
+            if (elapsedMs - durationMs / 2 < 3000) playSound('halfway');
         }
         if (!endPlayedRef.current && remainingMs <= 0) {
-            // Zeit um: Ton, dann automatisch zum nächsten Schritt.
+            // Zeit um: Ton, dann läuft die Uhr als Überzeit weiter. Weiter geht
+            // es erst, wenn man selbst "Erledigt" oder "Überspringen" tippt.
             endPlayedRef.current = true;
-            playSound('end');
-            goToStep(index + 1);
+            // Ton nur, wenn das Ende gerade eben war; im Hintergrund hat sich
+            // schon die Benachrichtigung gemeldet.
+            if (remainingMs > -3000) playSound('end');
+            AccessibilityInfo.announceForAccessibility(`Zeit ist um: ${current?.name ?? ''}`);
         }
     }, [elapsedMs, durationMs, remainingMs, hasTimer, finished]);
 
     const goToStep = (nextIndex) => {
+        const stepStart = Date.now();
         halfwayPlayedRef.current = false;
         endPlayedRef.current = false;
         activeMsRef.current += elapsedMs;
@@ -230,18 +276,20 @@ const StartedRoutineSession = ({ route, navigation }) => {
             runPayloadRef.current = {
                 routineId,
                 startedAt: (sessionStartRef.current ?? new Date()).toISOString(),
-                finishedAt: new Date().toISOString(),
+                finishedAt: new Date(stepStart).toISOString(),
                 plannedSeconds,
                 actualSeconds: Math.round(activeMsRef.current / 1000),
                 stepsTotal: activities.length,
                 stepsDone: activities.length - skippedRef.current,
                 stepsSkipped: skippedRef.current,
             };
+            clearActiveSession();
+            clearStepEnds();
             saveRun();
             return;
         }
         setIndex(nextIndex);
-        setRunStartedAt(Date.now());
+        setRunStartedAt(stepStart);
         AccessibilityInfo.announceForAccessibility(
             `Schritt ${nextIndex + 1} von ${activities.length}: ${activities[nextIndex].name}`
         );
@@ -284,23 +332,37 @@ const StartedRoutineSession = ({ route, navigation }) => {
         }
     };
 
-    // --- Benachrichtigung, wenn die Zeit im Hintergrund abläuft --------------
+    // --- Benachrichtigung, wenn die Zeit im Hintergrund abläuft -----------
+    // Wird auch bei geschlossener App ausgelöst. Nach dem Öffnen geht es mit
+    // demselben Schritt in Überzeit weiter, bis man ihn bestätigt.
     useEffect(() => {
-        if (finished || isPaused || !hasTimer || !current) return undefined;
+        if (loading || !soundsReady || activities.length === 0) return;
         const msLeft = durationMs - elapsedMs;
-        if (msLeft <= 1000) return undefined;
-        let cancelled = false;
-        scheduleStepEnd(msLeft / 1000, current.name, endSoundIdRef.current).then((id) => {
-            if (cancelled) cancelStepEnd(id);
-            else stepNotificationRef.current = id;
-        });
-        return () => {
-            cancelled = true;
-            cancelStepEnd(stepNotificationRef.current);
-            stepNotificationRef.current = null;
-        };
+        if (finished || isPaused || !hasTimer || !current || msLeft < 1000) {
+            clearStepEnds();
+            return;
+        }
+        rescheduleStepEnds([{ seconds: msLeft / 1000, name: current.name }], endSoundIdRef.current);
         // Neu planen bei Schrittwechsel, Pause/Fortsetzen und "+1 Min."
-    }, [index, isPaused, finished, durationMs, hasTimer]);
+    }, [loading, soundsReady, activities, index, isPaused, finished, durationMs, hasTimer]);
+
+    // --- Stand speichern, damit es nach einem Neustart weitergeht -----------
+    useEffect(() => {
+        if (loading || error || finished || activities.length === 0 || allowLeaveRef.current) return;
+        saveActiveSession({
+            routineId,
+            routineName: routineName ?? routine?.name,
+            routine: routine ?? null,
+            activities,
+            index,
+            skipped,
+            extraMs,
+            elapsedBefore,
+            runStartedAt,
+            sessionStart: sessionStartRef.current ? sessionStartRef.current.toISOString() : null,
+            activeMs: activeMsRef.current,
+        });
+    }, [loading, error, finished, activities, index, skipped, extraMs, elapsedBefore, runStartedAt]);
 
     // --- Versehentliches Verlassen abfangen ---------------------------------
     useEffect(() => {
@@ -317,6 +379,8 @@ const StartedRoutineSession = ({ route, navigation }) => {
                         style: 'destructive',
                         onPress: () => {
                             allowLeaveRef.current = true;
+                            clearActiveSession();
+                            clearStepEnds();
                             navigation.dispatch(e.data.action);
                         },
                     },

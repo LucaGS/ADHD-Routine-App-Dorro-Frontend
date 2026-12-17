@@ -15,11 +15,14 @@ import SettingsScreen from './components/SettingsScreen';
 import TemplatesScreen from './components/TemplatesScreen';
 import HistoryScreen from './components/HistoryScreen';
 import RewardsScreen from './components/RewardsScreen';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addResponseListener, getLastResponse, routineFromResponse } from './lib/notifications';
+import { loadActiveSession, sessionRouteParams } from './lib/activeSession';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { registerPushToken } from './utils/pushToken';
 const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
+const handledMarkers = new Set();
 
 // Das Foreground-Verhalten der Notifications legt lib/notifications.js fest.
 
@@ -43,37 +46,66 @@ const AppContent = () => {
 
  
 
+  // Beim Öffnen der App: Läuft noch eine Routine, geht es direkt dort weiter.
   // Tipp auf eine Routine-Erinnerung startet die Routine direkt.
-  const pendingRoutineRef = useRef(null);
-  const openRoutineFromNotification = async (response) => {
-    const routine = routineFromResponse(response);
-    if (!routine) return;
-    const token = await getToken();
-    if (!token) return;
+  const pendingParamsRef = useRef(null);
+  const openSession = (params) => {
     if (!navigationRef.isReady()) {
-      pendingRoutineRef.current = routine;
+      pendingParamsRef.current = params;
       return;
     }
-    navigationRef.navigate('StartedRoutineSession', {
-      routineId: routine.id,
-      routineName: routine.name,
-      routine,
-    });
+    navigationRef.navigate('StartedRoutineSession', params);
+  };
+
+  const resumeActiveSession = async () => {
+    const token = await getToken();
+    if (!token) return false;
+    const session = await loadActiveSession();
+    if (!session) return false;
+    openSession(sessionRouteParams(session));
+    return true;
+  };
+
+  // Android liefert die zuletzt angetippte Benachrichtigung bei jedem Start
+  // erneut. Jede nur einmal behandeln, sonst würde eine alte Erinnerung die
+  // laufende Routine überschreiben.
+  const HANDLED_KEY = 'handled-notification';
+  const openRoutineFromNotification = async (response) => {
+    const id = response?.notification?.request?.identifier;
+    const date = response?.notification?.date;
+    const marker = `${id}:${date}`;
+    if (id) {
+      if (handledMarkers.has(marker)) return false;
+      handledMarkers.add(marker);
+      const handled = await AsyncStorage.getItem(HANDLED_KEY).catch(() => null);
+      if (handled === marker) return false;
+      await AsyncStorage.setItem(HANDLED_KEY, marker).catch(() => {});
+    }
+    const routine = routineFromResponse(response);
+    if (!routine) return false;
+    const token = await getToken();
+    if (!token) return false;
+    // Eine laufende Routine hat Vorrang vor einer neuen Erinnerung.
+    if (await resumeActiveSession()) return true;
+    openSession({ routineId: routine.id, routineName: routine.name, routine });
+    return true;
   };
 
   useEffect(() => {
     getLastResponse()
-      .then((response) => response && openRoutineFromNotification(response))
+      .then((response) => (response ? openRoutineFromNotification(response) : false))
+      .catch(() => false)
+      .then((opened) => opened || resumeActiveSession())
       .catch(() => {});
     const subscription = addResponseListener(openRoutineFromNotification);
     return () => subscription.remove();
   }, []);
 
   const handleNavigationReady = () => {
-    const routine = pendingRoutineRef.current;
-    if (!routine) return;
-    pendingRoutineRef.current = null;
-    navigationRef.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+    const params = pendingParamsRef.current;
+    if (!params) return;
+    pendingParamsRef.current = null;
+    navigationRef.navigate('StartedRoutineSession', params);
   };
 
   if (loading) {

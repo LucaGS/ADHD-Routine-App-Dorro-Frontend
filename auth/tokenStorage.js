@@ -40,6 +40,8 @@ export async function removeToken() {
   await AsyncStorage.removeItem(TOKEN_KEY);
   // Zwischengespeicherte Routinen gehören zum abgemeldeten Konto.
   await AsyncStorage.removeItem('routines-cache');
+  // Eine laufende Routine gehört ebenfalls zum abgemeldeten Konto.
+  await AsyncStorage.removeItem('active-session');
 }
 
 // Meldet am Server ab (entwertet alle Tokens dieses Kontos) und löscht das Token lokal.
