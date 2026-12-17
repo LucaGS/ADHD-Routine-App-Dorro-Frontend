@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image, Pressable, useWindowDimensions } from 'react-native';
 import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getToken } from '../auth/tokenStorage';
@@ -29,6 +29,34 @@ const spokenTime = (totalSeconds) => {
     return parts.join(' ');
 };
 
+// Kleiner Knopf mit Symbol über der Beschriftung: drei passen nebeneinander,
+// ohne dass Texte abgeschnitten werden.
+const ToolButton = ({ icon, label, onPress, accessibilityLabel }) => {
+    const { theme } = useTheme();
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel ?? label}
+            android_ripple={{ color: theme.colors.surfaceVariant, borderless: false }}
+            style={({ pressed }) => [
+                styles.toolButton,
+                { borderColor: theme.colors.outlineVariant, opacity: pressed ? 0.7 : 1 },
+            ]}
+        >
+            <Icon source={icon} size={20} color={theme.colors.primary} />
+            <Text
+                variant="labelMedium"
+                style={{ color: theme.colors.onSurface }}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.3}
+            >
+                {label}
+            </Text>
+        </Pressable>
+    );
+};
+
 // Der Fokus-Screen: immer nur ein Schritt, eine große Uhr, ein klarer
 // nächster Knopf. Läuft die Zeit ab, ertönt ein Ton und es geht automatisch
 // zum nächsten Schritt. Die Uhr rechnet über Zeitstempel, läuft also auch
@@ -37,9 +65,13 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const { routineId, routine } = route.params || {};
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
-    // Foto nur so groß, dass Name, Foto und Uhr ohne Scrollen zusammen passen.
+    // Alles soll ohne Scrollen auf einen Bildschirm passen, auch auf kleinen
+    // Handys und mit großer Systemschrift: Foto und Uhr richten sich nach der
+    // Bildschirmhöhe.
     const { height: windowHeight } = useWindowDimensions();
-    const imageHeight = Math.round(Math.min(180, Math.max(96, windowHeight * 0.17)));
+    const compact = windowHeight < 760;
+    const imageHeight = Math.round(Math.min(160, Math.max(72, windowHeight * 0.16)));
+    const timerSize = compact ? 56 : 68;
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -444,17 +476,25 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 <Text variant="labelLarge" style={{ color: paceColor }}>{paceText}</Text>
             </View>
 
-            <ScrollView contentContainerStyle={styles.body}>
-                {/* Mit Foto ersetzt das Foto das große Symbol, sonst wird es zu hoch. */}
-                {!!current.icon && !current.imageUri && <Text style={styles.currentIcon}>{current.icon}</Text>}
+            <ScrollView style={styles.flex} contentContainerStyle={styles.body}>
                 <Text variant="labelLarge" style={[styles.eyebrow, { color: theme.colors.primary }]}>
-                    {current.icon && current.imageUri ? `${current.icon}  ` : ''}Schritt {index + 1} von {activities.length}
+                    {current.icon ? `${current.icon}  ` : ''}Schritt {index + 1} von {activities.length}
                 </Text>
-                <Text variant="headlineMedium" style={[styles.activityName, { color: theme.colors.onSurface }]} accessibilityRole="header">
+                <Text
+                    variant={compact ? 'titleLarge' : 'headlineSmall'}
+                    style={[styles.activityName, { color: theme.colors.onSurface }]}
+                    accessibilityRole="header"
+                    maxFontSizeMultiplier={1.3}
+                >
                     {current.name}
                 </Text>
                 {!!current.description && (
-                    <Text variant="bodyLarge" style={[styles.centerText, { color: theme.colors.onSurfaceVariant }]}>
+                    <Text
+                        variant="bodyMedium"
+                        style={[styles.centerText, { color: theme.colors.onSurfaceVariant }]}
+                        numberOfLines={3}
+                        maxFontSizeMultiplier={1.3}
+                    >
                         {current.description}
                     </Text>
                 )}
@@ -470,7 +510,8 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 {hasTimer ? (
                     <View style={styles.timerBlock}>
                         <Text
-                            style={[styles.timer, { color: timerColor }]}
+                            style={[styles.timer, { color: timerColor, fontSize: timerSize, lineHeight: Math.round(timerSize * 1.15) }]}
+                            maxFontSizeMultiplier={1.2}
                             accessibilityRole="timer"
                             accessibilityLabel={
                                 overtime
@@ -497,13 +538,18 @@ const StartedRoutineSession = ({ route, navigation }) => {
 
                 {!!next && (
                     <View style={[styles.nextCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
-                        <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                            ALS NÄCHSTES
+                        <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }} maxFontSizeMultiplier={1.3}>
+                            DANACH
                         </Text>
-                        <Text variant="titleMedium" style={{ color: theme.colors.onSurface }} numberOfLines={1}>
-                            {next.icon ? `${next.icon}  ` : ''}{next.name}
+                        <Text
+                            variant="bodyLarge"
+                            style={[styles.nextName, { color: theme.colors.onSurface }]}
+                            numberOfLines={1}
+                            maxFontSizeMultiplier={1.3}
+                        >
+                            {next.icon ? `${next.icon} ` : ''}{next.name}
                         </Text>
-                        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} maxFontSizeMultiplier={1.3}>
                             {formatMinutes(next.duration)}
                         </Text>
                     </View>
@@ -523,37 +569,22 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 </Button>
                 <View style={[styles.secondaryRow, styles.maxWidth]}>
                     {hasTimer && (
-                        <Button
-                            mode="outlined"
+                        <ToolButton
                             icon={isPaused ? 'play' : 'pause'}
+                            label={isPaused ? 'Fortsetzen' : 'Pause'}
+                            accessibilityLabel={isPaused ? 'Fortsetzen' : 'Pause'}
                             onPress={togglePause}
-                            style={styles.secondaryButton}
-                            contentStyle={styles.tall}
-                        >
-                            {isPaused ? 'Fortsetzen' : 'Pause'}
-                        </Button>
+                        />
                     )}
                     {hasTimer && (
-                        <Button
-                            mode="outlined"
+                        <ToolButton
                             icon="plus"
-                            onPress={addMinute}
-                            style={styles.secondaryButton}
-                            contentStyle={styles.tall}
+                            label="1 Min."
                             accessibilityLabel="Eine Minute mehr für diesen Schritt"
-                        >
-                            1 Min.
-                        </Button>
+                            onPress={addMinute}
+                        />
                     )}
-                    <Button
-                        mode="text"
-                        icon="skip-next"
-                        onPress={handleSkip}
-                        style={styles.secondaryButton}
-                        contentStyle={styles.tall}
-                    >
-                        Überspringen
-                    </Button>
+                    <ToolButton icon="skip-next" label="Überspringen" onPress={handleSkip} />
                 </View>
             </View>
         </View>
@@ -595,33 +626,31 @@ const styles = StyleSheet.create({
         flexGrow: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 24,
-        paddingVertical: 24,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
     },
     eyebrow: {
-        marginBottom: 8,
+        marginBottom: 4,
         letterSpacing: 0.5,
     },
     activityName: {
         textAlign: 'center',
         fontWeight: '700',
-        marginBottom: 8,
+        marginBottom: 4,
     },
     activityImage: {
         width: '100%',
         maxWidth: 420,
-        borderRadius: 16,
-        marginTop: 16,
+        borderRadius: 14,
+        marginTop: 10,
     },
     timerBlock: {
         alignItems: 'center',
         width: '100%',
         maxWidth: 420,
-        marginTop: 32,
+        marginTop: 12,
     },
     timer: {
-        fontSize: 80,
-        lineHeight: 92,
         fontWeight: '300',
         fontVariant: ['tabular-nums'],
         letterSpacing: -1,
@@ -629,21 +658,26 @@ const styles = StyleSheet.create({
     progressBar: {
         height: 8,
         borderRadius: 4,
-        marginTop: 20,
+        marginTop: 12,
         width: '100%',
     },
     noTimer: {
-        marginTop: 32,
+        marginTop: 16,
     },
     nextCard: {
-        marginTop: 40,
+        marginTop: 16,
         width: '100%',
         maxWidth: 420,
-        borderRadius: 14,
+        borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        gap: 2,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    nextName: {
+        flex: 1,
     },
     controls: {
         paddingHorizontal: 16,
@@ -651,7 +685,7 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     primaryContent: {
-        minHeight: 56,
+        minHeight: 52,
     },
     primaryLabel: {
         fontSize: 17,
@@ -660,8 +694,15 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         gap: 8,
     },
-    secondaryButton: {
+    toolButton: {
         flex: 1,
+        minHeight: 52,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 2,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+        overflow: 'hidden',
     },
     emptyBack: {
         margin: 24,
@@ -690,10 +731,6 @@ const styles = StyleSheet.create({
         gap: 6,
         paddingHorizontal: 16,
         paddingTop: 10,
-    },
-    currentIcon: {
-        fontSize: 56,
-        marginBottom: 8,
     },
     starsPill: {
         flexDirection: 'row',
