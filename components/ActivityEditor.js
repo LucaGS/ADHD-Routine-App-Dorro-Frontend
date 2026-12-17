@@ -88,7 +88,11 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 mode="outlined"
                 label="Was ist zu tun?"
                 value={name}
-                onChangeText={(text) => { setName(text); setError(null); }}
+                onChangeText={(text) => { setName(text.replace(/\n/g, ' ')); setError(null); }}
+                // Lange Namen umbrechen statt seitlich zu scrollen, Enter schließt die Tastatur
+                multiline
+                submitBehavior="blurAndSubmit"
+                returnKeyType="done"
                 autoCapitalize="sentences"
                 maxLength={100}
                 style={styles.input}

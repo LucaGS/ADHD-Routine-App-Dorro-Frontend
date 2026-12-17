@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
 import { Text, Button, Icon, Portal, Dialog, HelperText, Chip, TextInput } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
 
@@ -76,7 +76,14 @@ export const FormDialog = ({
                 <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                     <Dialog.Title style={{ color: theme.colors.onSurface }}>{title}</Dialog.Title>
                     <Dialog.ScrollArea style={styles.scrollArea}>
-                        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
+                        {/* Android scrollt sonst bei jedem Neu-Layout zurück zum fokussierten
+                            Textfeld. Beim Wischen deshalb Fokus und Tastatur lösen. */}
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            keyboardDismissMode="on-drag"
+                            onScrollBeginDrag={Keyboard.dismiss}
+                            contentContainerStyle={styles.scrollContent}
+                        >
                             {children}
                             <HelperText type="error" visible={!!error} style={styles.formError}>
                                 {error}
