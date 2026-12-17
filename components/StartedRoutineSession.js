@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image, useWindowDimensions } from 'react-native';
 import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getToken } from '../auth/tokenStorage';
@@ -37,6 +37,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const { routineId, routine } = route.params || {};
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
+    // Foto nur so groß, dass Name, Foto und Uhr ohne Scrollen zusammen passen.
+    const { height: windowHeight } = useWindowDimensions();
+    const imageHeight = Math.round(Math.min(180, Math.max(96, windowHeight * 0.17)));
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -442,9 +445,10 @@ const StartedRoutineSession = ({ route, navigation }) => {
             </View>
 
             <ScrollView contentContainerStyle={styles.body}>
-                {!!current.icon && <Text style={styles.currentIcon}>{current.icon}</Text>}
+                {/* Mit Foto ersetzt das Foto das große Symbol, sonst wird es zu hoch. */}
+                {!!current.icon && !current.imageUri && <Text style={styles.currentIcon}>{current.icon}</Text>}
                 <Text variant="labelLarge" style={[styles.eyebrow, { color: theme.colors.primary }]}>
-                    Schritt {index + 1} von {activities.length}
+                    {current.icon && current.imageUri ? `${current.icon}  ` : ''}Schritt {index + 1} von {activities.length}
                 </Text>
                 <Text variant="headlineMedium" style={[styles.activityName, { color: theme.colors.onSurface }]} accessibilityRole="header">
                     {current.name}
@@ -457,7 +461,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 {!!current.imageUri && (
                     <Image
                         source={{ uri: current.imageUri }}
-                        style={styles.activityImage}
+                        style={[styles.activityImage, { height: imageHeight }]}
                         resizeMode="cover"
                         accessible={false}
                     />
@@ -606,9 +610,8 @@ const styles = StyleSheet.create({
     activityImage: {
         width: '100%',
         maxWidth: 420,
-        height: 180,
         borderRadius: 16,
-        marginTop: 20,
+        marginTop: 16,
     },
     timerBlock: {
         alignItems: 'center',
