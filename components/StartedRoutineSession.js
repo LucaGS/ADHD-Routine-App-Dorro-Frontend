@@ -2,8 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image } from 'react-native';
 import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Audio } from 'expo-av';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
@@ -11,9 +9,8 @@ import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { buildActivityImagePath } from '../utils/activityImage';
 import { apiFetch } from '../lib/api';
 import { scheduleStepEnd, cancelStepEnd } from '../lib/notifications';
+import { loadSoundSettings, loadSound, NO_SOUND } from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
-
-export const SOUND_SETTING_KEY = 'settings.sound';
 
 const formatClock = (totalSeconds) => {
     const s = Math.max(0, Math.round(totalSeconds));
@@ -57,8 +54,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const [now, setNow] = useState(Date.now());
     const isPaused = runStartedAt === null;
 
-    const soundRef = useRef(null);
-    const soundEnabledRef = useRef(true);
+    // Töne für Halbzeit und Zeitende, in den Einstellungen wählbar.
+    const soundsRef = useRef({ halfway: null, end: null });
+    const endSoundIdRef = useRef(NO_SOUND);
     const halfwayPlayedRef = useRef(false);
     const endPlayedRef = useRef(false);
     const allowLeaveRef = useRef(false);
@@ -120,18 +118,21 @@ const StartedRoutineSession = ({ route, navigation }) => {
     // --- Ton -----------------------------------------------------------------
     useEffect(() => {
         let cancelled = false;
+        const loaded = [];
         (async () => {
             try {
-                const setting = await AsyncStorage.getItem(SOUND_SETTING_KEY);
-                soundEnabledRef.current = setting !== 'off';
-                if (!soundEnabledRef.current) return;
-                const { sound } = await Audio.Sound.createAsync(
-                    require('../assets/sounds/dark-future-logo-196217.mp3')
-                );
-                if (cancelled) {
-                    sound.unloadAsync();
-                } else {
-                    soundRef.current = sound;
+                const settings = await loadSoundSettings();
+                endSoundIdRef.current = settings.end;
+                for (const moment of ['halfway', 'end']) {
+                    if (cancelled) return;
+                    const sound = await loadSound(settings[moment]);
+                    if (!sound) continue;
+                    if (cancelled) {
+                        sound.unloadAsync().catch(() => {});
+                        return;
+                    }
+                    loaded.push(sound);
+                    soundsRef.current[moment] = sound;
                 }
             } catch (err) {
                 console.error('Error loading sound:', err);
@@ -139,13 +140,13 @@ const StartedRoutineSession = ({ route, navigation }) => {
         })();
         return () => {
             cancelled = true;
-            soundRef.current?.unloadAsync();
+            loaded.forEach((sound) => sound.unloadAsync().catch(() => {}));
+            soundsRef.current = { halfway: null, end: null };
         };
     }, []);
 
-    const playSound = () => {
-        if (!soundEnabledRef.current) return;
-        soundRef.current?.replayAsync().catch((err) => console.error('Error playing sound:', err));
+    const playSound = (moment) => {
+        soundsRef.current[moment]?.replayAsync().catch((err) => console.error('Error playing sound:', err));
     };
 
     // --- Uhr -----------------------------------------------------------------
@@ -169,12 +170,12 @@ const StartedRoutineSession = ({ route, navigation }) => {
         if (!hasTimer || finished) return;
         if (!halfwayPlayedRef.current && elapsedMs >= durationMs / 2 && remainingMs > 0) {
             halfwayPlayedRef.current = true;
-            playSound();
+            playSound('halfway');
         }
         if (!endPlayedRef.current && remainingMs <= 0) {
             // Zeit um: Ton, dann automatisch zum nächsten Schritt.
             endPlayedRef.current = true;
-            playSound();
+            playSound('end');
             goToStep(index + 1);
         }
     }, [elapsedMs, durationMs, remainingMs, hasTimer, finished]);
@@ -254,7 +255,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         const msLeft = durationMs - elapsedMs;
         if (msLeft <= 1000) return undefined;
         let cancelled = false;
-        scheduleStepEnd(msLeft / 1000, current.name).then((id) => {
+        scheduleStepEnd(msLeft / 1000, current.name, endSoundIdRef.current).then((id) => {
             if (cancelled) cancelStepEnd(id);
             else stepNotificationRef.current = id;
         });
