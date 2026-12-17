@@ -16,10 +16,9 @@ export const registerPushToken = async (jwt) => {
       return null;
     }
 
-    if (!Constants.isDevice) {
-      console.log('Push Token wird nur auf echtem Gerät geholt (Emulator ignoriert).');
-      return null;
-    }
+    // Hinweis: Constants.isDevice gibt es seit Expo SDK 51 nicht mehr (immer undefined),
+    // deshalb wurde hier bisher nie ein Token geholt. Auf Emulatoren ohne Play-Dienste
+    // schlägt getExpoPushTokenAsync fehl und landet im catch unten.
 
     // Berechtigung
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
