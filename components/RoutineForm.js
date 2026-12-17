@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { TextInput } from 'react-native-paper';
+import { TextField } from './ui';
 import { ColorPicker, IconPicker, ScheduleEditor, validateSchedule } from './pickers';
 import { ROUTINE_ICONS } from '../lib/appearance';
 import { ensurePermission } from '../lib/notifications';
@@ -58,7 +58,7 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
     };
     return (
         <>
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Name"
                 placeholder="z. B. Morgenroutine"
@@ -71,7 +71,7 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
                 maxLength={100}
                 style={styles.input}
             />
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Beschreibung (optional)"
                 placeholder="Wofür ist diese Routine?"

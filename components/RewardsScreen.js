@@ -4,8 +4,9 @@ import { Text, Button, ActivityIndicator, ProgressBar, Icon, TextInput, Chip, Sn
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { apiFetch } from '../lib/api';
-import { EmptyState, ErrorBanner, FormDialog } from './ui';
+import { EmptyState, ErrorBanner, FormDialog, TextField } from './ui';
 import { IconPicker } from './pickers';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const REWARD_ICONS = ['🍦', '🎮', '📺', '☕', '🍫', '🛁', '🎧', '📖', '🛍️', '🌳', '🍕', '😴'];
 const COST_PRESETS = [10, 25, 50, 100];
@@ -52,7 +53,7 @@ const RewardDialog = ({ reward, onClose, onSaved, onDelete }) => {
             destructiveLabel={reward ? 'Löschen' : undefined}
             onDestructive={reward ? onDelete : undefined}
         >
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Was gönnst du dir?"
                 placeholder="z. B. Eine Folge meiner Serie"
@@ -95,6 +96,8 @@ const RewardDialog = ({ reward, onClose, onSaved, onDelete }) => {
 // gegen Dinge ein, die du dir selbst ausgesucht hast.
 const RewardsScreen = () => {
     const { theme } = useTheme();
+    // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+    const insets = useSafeAreaInsets();
     const [rewards, setRewards] = useState([]);
     const [summary, setSummary] = useState({ earned: 0, spent: 0, balance: 0, recentRedemptions: [] });
     const [loading, setLoading] = useState(true);
@@ -178,7 +181,7 @@ const RewardsScreen = () => {
     return (
         <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
             <ScrollView
-                contentContainerStyle={styles.container}
+                contentContainerStyle={[styles.container, { paddingBottom: 40 + insets.bottom }]}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}

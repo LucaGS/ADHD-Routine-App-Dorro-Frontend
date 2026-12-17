@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import React, { useRef } from 'react';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TextInput as NativeTextInput } from 'react-native';
 import { Text, Button, Icon, Portal, Dialog, HelperText, Chip, TextInput } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
 
@@ -56,6 +56,25 @@ export const ErrorBanner = ({ message, onRetry }) => {
     );
 };
 
+// Textfeld für freien Text. Das native Feld ist ungesteuert (nur defaultValue):
+// Bekommt es bei jedem Tastendruck den Wert aus React zurück, kollidiert das
+// mit der Wortvorschlag-Logik mancher Tastaturen (z. B. Samsung) und es
+// entstehen doppelte Buchstaben und ein springender Cursor. Paper bekommt
+// den Wert trotzdem, damit das Label richtig oben steht.
+// Nur für Felder ohne Umformatierung verwenden; der Startwert zählt beim Mounten.
+export const TextField = ({ value, ...props }) => {
+    const initialValue = useRef(value);
+    return (
+        <TextInput
+            {...props}
+            value={value}
+            render={({ value: _value, defaultValue: _defaultValue, ...inputProps }) => (
+                <NativeTextInput {...inputProps} defaultValue={initialValue.current} />
+            )}
+        />
+    );
+};
+
 // Ein Formular-Dialog für alle "Neu"/"Bearbeiten"-Abläufe: gleicher Aufbau,
 // gleiche Position der Buttons, Abbrechen immer erreichbar.
 export const FormDialog = ({
@@ -73,7 +92,10 @@ export const FormDialog = ({
     return (
         <Portal>
             <Dialog visible onDismiss={loading ? undefined : onDismiss} style={styles.dialog}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.dialogBody}
+                >
                     <Dialog.Title style={{ color: theme.colors.onSurface }}>{title}</Dialog.Title>
                     <Dialog.ScrollArea style={styles.scrollArea}>
                         {/* Android scrollt sonst bei jedem Neu-Layout zurück zum fokussierten
@@ -224,10 +246,16 @@ const styles = StyleSheet.create({
     bannerText: {
         flex: 1,
     },
+    // Ohne flexShrink wächst ein langer Dialog über den Bildschirm hinaus und
+    // die Buttons unten verschwinden (v. a. auf kleinen Android-Displays).
     dialog: {
         maxWidth: 520,
         width: '92%',
         alignSelf: 'center',
+        flexShrink: 1,
+    },
+    dialogBody: {
+        flexShrink: 1,
     },
     scrollArea: {
         paddingHorizontal: 0,

@@ -8,6 +8,7 @@ import { SOUND_SETTING_KEY } from './StartedRoutineSession';
 import appConfig from '../app.json';
 import { apiFetch, getToken } from '../lib/api';
 import { registerPushToken } from '../utils/pushToken';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const Section = ({ title, children, footer }) => {
     const { theme } = useTheme();
@@ -30,6 +31,8 @@ const Section = ({ title, children, footer }) => {
 
 const SettingsScreen = ({ navigation }) => {
     const { theme, preference, setPreference } = useTheme();
+    // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
+    const insets = useSafeAreaInsets();
     const [soundEnabled, setSoundEnabled] = useState(true);
     const [sendingTest, setSendingTest] = useState(false);
 
@@ -82,7 +85,7 @@ const SettingsScreen = ({ navigation }) => {
     return (
         <ScrollView
             style={{ backgroundColor: theme.colors.background }}
-            contentContainerStyle={styles.container}
+            contentContainerStyle={[styles.container, { paddingBottom: 40 + insets.bottom }]}
         >
             <Section title="Darstellung" footer="„System“ folgt der Einstellung deines Geräts.">
                 <View style={styles.segmentWrap}>

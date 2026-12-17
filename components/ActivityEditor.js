@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { TextInput } from 'react-native-paper';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
-import { FormDialog, DurationPicker } from './ui';
+import { FormDialog, DurationPicker, TextField } from './ui';
 import { IconPicker } from './pickers';
 import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
@@ -84,7 +83,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             destructiveLabel="Löschen"
             onDestructive={onDeleteRequest}
         >
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Was ist zu tun?"
                 value={name}
@@ -97,7 +96,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 maxLength={100}
                 style={styles.input}
             />
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Notiz (optional)"
                 value={description}
