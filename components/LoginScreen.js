@@ -5,6 +5,7 @@ import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
+import { TextField } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const LoginScreen = ({ navigation }) => {
@@ -69,7 +70,7 @@ const LoginScreen = ({ navigation }) => {
           Schön, dass du wieder da bist.
         </Text>
 
-        <TextInput
+        <TextField
           mode="outlined"
           label="E-Mail"
           value={email}
@@ -84,7 +85,7 @@ const LoginScreen = ({ navigation }) => {
           style={styles.input}
         />
 
-        <TextInput
+        <TextField
           ref={passwordRef}
           mode="outlined"
           label="Passwort"

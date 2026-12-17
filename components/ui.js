@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import React, { useRef } from 'react';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TextInput as NativeTextInput } from 'react-native';
 import { Text, Button, Icon, Portal, Dialog, HelperText, Chip, TextInput } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
 
@@ -53,6 +53,25 @@ export const ErrorBanner = ({ message, onRetry }) => {
                 </Button>
             )}
         </View>
+    );
+};
+
+// Textfeld für freien Text. Das native Feld ist ungesteuert (nur defaultValue):
+// Bekommt es bei jedem Tastendruck den Wert aus React zurück, kollidiert das
+// mit der Wortvorschlag-Logik mancher Tastaturen (z. B. Samsung) und es
+// entstehen doppelte Buchstaben und ein springender Cursor. Paper bekommt
+// den Wert trotzdem, damit das Label richtig oben steht.
+// Nur für Felder ohne Umformatierung verwenden; der Startwert zählt beim Mounten.
+export const TextField = ({ value, ...props }) => {
+    const initialValue = useRef(value);
+    return (
+        <TextInput
+            {...props}
+            value={value}
+            render={({ value: _value, defaultValue: _defaultValue, ...inputProps }) => (
+                <NativeTextInput {...inputProps} defaultValue={initialValue.current} />
+            )}
+        />
     );
 };
 

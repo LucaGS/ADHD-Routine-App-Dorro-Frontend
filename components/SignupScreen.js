@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, ScrollView, KeyboardAvoidingView, Platform, View } from 'react-native';
-import { TextInput, Button, HelperText } from 'react-native-paper';
+import { Button, HelperText } from 'react-native-paper';
 import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
+import { TextField } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -81,7 +82,7 @@ const SignupScreen = ({ navigation }) => {
     >
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.row}>
-          <TextInput
+          <TextField
             mode="outlined"
             label="Vorname"
             value={firstname}
@@ -93,7 +94,7 @@ const SignupScreen = ({ navigation }) => {
             onSubmitEditing={() => lastnameRef.current?.focus()}
             style={styles.half}
           />
-          <TextInput
+          <TextField
             ref={lastnameRef}
             mode="outlined"
             label="Nachname"
@@ -108,7 +109,7 @@ const SignupScreen = ({ navigation }) => {
           />
         </View>
 
-        <TextInput
+        <TextField
           ref={emailRef}
           mode="outlined"
           label="E-Mail"
@@ -128,7 +129,7 @@ const SignupScreen = ({ navigation }) => {
           Das sieht nicht nach einer E-Mail-Adresse aus.
         </HelperText>
 
-        <TextInput
+        <TextField
           ref={passwordRef}
           mode="outlined"
           label="Passwort"
@@ -146,7 +147,7 @@ const SignupScreen = ({ navigation }) => {
           Mindestens {MIN_PASSWORD_LENGTH} Zeichen.
         </HelperText>
 
-        <TextInput
+        <TextField
           ref={confirmRef}
           mode="outlined"
           label="Passwort wiederholen"

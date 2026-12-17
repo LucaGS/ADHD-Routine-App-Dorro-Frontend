@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { TextInput } from 'react-native-paper';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
-import { FormDialog, DurationPicker } from './ui';
+import { FormDialog, DurationPicker, TextField } from './ui';
 import ActivityPhotoField from './ActivityPhotoField';
 import { IconPicker } from './pickers';
 import { ACTIVITY_ICONS } from '../lib/appearance';
@@ -76,7 +75,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
             submitLabel="Hinzufügen"
             loading={loading}
         >
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Was ist zu tun?"
                 placeholder="z. B. Zähne putzen"
@@ -91,7 +90,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                 maxLength={100}
                 style={styles.input}
             />
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Notiz (optional)"
                 value={description}

@@ -4,7 +4,7 @@ import { Text, Button, ActivityIndicator, ProgressBar, Icon, TextInput, Chip, Sn
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { apiFetch } from '../lib/api';
-import { EmptyState, ErrorBanner, FormDialog } from './ui';
+import { EmptyState, ErrorBanner, FormDialog, TextField } from './ui';
 import { IconPicker } from './pickers';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -53,7 +53,7 @@ const RewardDialog = ({ reward, onClose, onSaved, onDelete }) => {
             destructiveLabel={reward ? 'Löschen' : undefined}
             onDestructive={reward ? onDelete : undefined}
         >
-            <TextInput
+            <TextField
                 mode="outlined"
                 label="Was gönnst du dir?"
                 placeholder="z. B. Eine Folge meiner Serie"
