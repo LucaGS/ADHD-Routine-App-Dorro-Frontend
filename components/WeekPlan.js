@@ -54,12 +54,14 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                         >
                             <Text
                                 variant="labelMedium"
+                                maxFontSizeMultiplier={1.2}
                                 style={{ color: selected ? theme.colors.onPrimary : theme.colors.onSurfaceVariant }}
                             >
                                 {WEEKDAYS[i].short}
                             </Text>
                             <Text
                                 variant="titleMedium"
+                                maxFontSizeMultiplier={1.2}
                                 style={{ color: selected ? theme.colors.onPrimary : theme.colors.onSurface }}
                             >
                                 {date.getDate()}
@@ -81,7 +83,7 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                 })}
             </View>
 
-            <Text variant="titleSmall" style={[styles.heading, { color: theme.colors.onSurface }]}>
+            <Text variant="titleSmall" style={[styles.heading, { color: theme.colors.onSurface }]} maxFontSizeMultiplier={1.25}>
                 {dayName}
                 {planned.length > 0
                     ? ` · ${plannedDone === planned.length ? 'alles erledigt' : `${plannedDone} von ${planned.length} erledigt`}`
@@ -101,10 +103,10 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                             style={[styles.agendaRow, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}
                         >
                             <View style={[styles.agendaBar, { backgroundColor: r.color || theme.colors.primary }]} />
-                            <Text variant="labelLarge" style={[styles.agendaTime, { color: theme.colors.onSurfaceVariant }]}>
+                            <Text variant="labelLarge" style={[styles.agendaTime, { color: theme.colors.onSurfaceVariant }]} maxFontSizeMultiplier={1.15}>
                                 {r.scheduleTime || '–'}
                             </Text>
-                            <Text variant="bodyLarge" numberOfLines={1} style={[styles.agendaName, { color: theme.colors.onSurface }, done && styles.doneText]}>
+                            <Text variant="bodyMedium" numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.agendaName, { color: theme.colors.onSurface }, done && styles.doneText]}>
                                 {r.icon ? `${r.icon}  ` : ''}{r.name}
                             </Text>
                             {done ? (
@@ -125,10 +127,6 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                     );
                 })
             )}
-
-            <Text variant="titleSmall" style={[styles.heading, styles.allHeading, { color: theme.colors.onSurface }]}>
-                Alle Routinen
-            </Text>
         </View>
     );
 };
@@ -140,15 +138,15 @@ const styles = StyleSheet.create({
     strip: {
         flexDirection: 'row',
         gap: 6,
-        marginBottom: 16,
+        marginBottom: 10,
     },
     day: {
         flex: 1,
         alignItems: 'center',
-        paddingVertical: 8,
+        paddingVertical: 6,
         borderRadius: 14,
         borderWidth: 1,
-        minHeight: 64,
+        minHeight: 56,
     },
     marker: {
         height: 12,
@@ -161,19 +159,16 @@ const styles = StyleSheet.create({
         borderRadius: 3,
     },
     heading: {
-        marginBottom: 8,
+        marginBottom: 6,
         marginLeft: 4,
-    },
-    allHeading: {
-        marginTop: 20,
     },
     agendaRow: {
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: 12,
-        marginBottom: 8,
-        minHeight: 52,
+        marginBottom: 6,
+        minHeight: 44,
         paddingRight: 6,
         overflow: 'hidden',
     },
