@@ -7,6 +7,7 @@ import { IconPicker } from './pickers';
 import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
 import ActivityPhotoField from './ActivityPhotoField';
+import SpotifyPicker from './SpotifyPicker';
 import { buildActivityImagePath } from '../utils/activityImage';
 
 const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest }) => {
@@ -17,6 +18,9 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
         activity?.imageName ? { name: activity.imageName, uri: buildActivityImagePath(activity.imageName) } : null
     );
     const [icon, setIcon] = useState(activity?.activity_icon ?? '');
+    const [music, setMusic] = useState(
+        activity?.spotifyUri ? { uri: activity.spotifyUri, title: activity.spotifyTitle || 'Spotify' } : null
+    );
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -38,7 +42,9 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 duration: parseInt(duration, 10),
                 position: activity.position ?? 1,
                 imgName: photo?.name ?? '',
-                icon
+                icon,
+                spotifyUri: music?.uri ?? '',
+                spotifyTitle: music?.title ?? ''
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -62,7 +68,9 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 position: payload.position,
                 imageName: payload.imgName || null,
                 localImageUri: buildActivityImagePath(payload.imgName || null),
-                activity_icon: icon || null
+                activity_icon: icon || null,
+                spotifyUri: music?.uri ?? null,
+                spotifyTitle: music?.title ?? null
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -109,6 +117,12 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
             <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" suggestFor={name} />
+            <SpotifyPicker
+                value={music}
+                onChange={setMusic}
+                label="Eigene Musik für diesen Schritt (optional)"
+                hint="Ersetzt bei diesem Schritt die Musik der Routine."
+            />
         </FormDialog>
     );
 };
