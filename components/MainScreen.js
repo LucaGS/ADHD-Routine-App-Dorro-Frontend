@@ -17,6 +17,7 @@ import { apiFetch } from '../lib/api';
 import { syncReminders } from '../lib/notifications';
 import { fetchWhileWaking } from '../lib/wakeFetch';
 import { SORT_OPTIONS, sortOptionFor, sortRoutines } from '../lib/routineSort';
+import { CONTENT_MAX_WIDTH, SNACKBAR_WRAPPER, useScreenSize } from '../lib/layout';
 import { isScheduledOn } from '../lib/schedule';
 import { loadActiveSession, clearActiveSession } from '../lib/activeSession';
 
@@ -48,6 +49,11 @@ const MainScreen = ({ navigation }) => {
     const inFlight = useRef(false);
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
+    // Auf Tablets und quer sitzt der Knopf an der Inhaltsspalte statt weit
+    // draußen am Bildschirmrand.
+    const { width: windowWidth } = useScreenSize();
+    const columnWidth = windowWidth - insets.left - insets.right;
+    const fabRight = Math.max(16, (columnWidth - CONTENT_MAX_WIDTH) / 2 + 16);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -543,7 +549,7 @@ const MainScreen = ({ navigation }) => {
                     icon="plus"
                     label="Neue Routine"
                     onPress={() => setShowRoutineAdder(true)}
-                    style={[styles.fab, { bottom: 16 + insets.bottom, backgroundColor: theme.colors.primary }]}
+                    style={[styles.fab, { right: fabRight, bottom: 16 + insets.bottom, backgroundColor: theme.colors.primary }]}
                     color={theme.colors.onPrimary}
                     accessibilityLabel="Neue Routine anlegen"
                 />
@@ -578,6 +584,7 @@ const MainScreen = ({ navigation }) => {
                 visible={!!snackbar}
                 onDismiss={() => setSnackbar(null)}
                 duration={3000}
+                wrapperStyle={SNACKBAR_WRAPPER}
                 style={{ marginBottom: insets.bottom }}
             >
                 {snackbar}
@@ -608,7 +615,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingTop: 8,
         width: '100%',
-        maxWidth: 720,
+        maxWidth: CONTENT_MAX_WIDTH,
         alignSelf: 'center',
     },
     listContainer: {
@@ -662,6 +669,5 @@ const styles = StyleSheet.create({
     },
     fab: {
         position: 'absolute',
-        right: 16,
     },
 });

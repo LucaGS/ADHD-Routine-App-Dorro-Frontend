@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image, Pressable, useWindowDimensions } from 'react-native';
 import { Text, Button, ProgressBar, ActivityIndicator, Icon, Snackbar } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SNACKBAR_WRAPPER } from '../lib/layout';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
@@ -77,10 +78,13 @@ const StartedRoutineSession = ({ route, navigation }) => {
     // Alles soll ohne Scrollen auf einen Bildschirm passen, auch auf kleinen
     // Handys und mit großer Systemschrift: Foto und Uhr richten sich nach der
     // Bildschirmhöhe.
-    const { height: windowHeight } = useWindowDimensions();
+    // Auf Tablets und Foldables mit genug Höhe darf die Uhr deutlich größer
+    // sein: Sie soll aus ein paar Metern Entfernung lesbar bleiben.
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const compact = windowHeight < 760;
-    const imageHeight = Math.round(Math.min(160, Math.max(72, windowHeight * 0.16)));
-    const timerSize = compact ? 48 : 56;
+    const large = Math.min(windowWidth, windowHeight) >= 600 && windowHeight >= 700;
+    const imageHeight = Math.round(Math.min(large ? 240 : 160, Math.max(72, windowHeight * 0.16)));
+    const timerSize = large ? 88 : compact ? 48 : 56;
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -656,7 +660,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     {current.icon ? `${current.icon}  ` : ''}Schritt {index + 1} von {activities.length}
                 </Text>
                 <Text
-                    variant={compact ? 'titleLarge' : 'headlineSmall'}
+                    variant={large ? 'headlineMedium' : compact ? 'titleLarge' : 'headlineSmall'}
                     style={[styles.activityName, { color: theme.colors.onSurface }]}
                     accessibilityRole="header"
                     maxFontSizeMultiplier={1.3}
@@ -676,14 +680,14 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 {!!current.imageUri && (
                     <Image
                         source={{ uri: current.imageUri }}
-                        style={[styles.activityImage, { height: imageHeight }]}
+                        style={[styles.activityImage, large && styles.wide, { height: imageHeight }]}
                         resizeMode="cover"
                         accessible={false}
                     />
                 )}
 
                 {hasTimer ? (
-                    <View style={styles.timerBlock}>
+                    <View style={[styles.timerBlock, large && styles.wide]}>
                         <Text
                             style={[styles.timer, { color: timerColor, fontSize: timerSize, lineHeight: Math.round(timerSize * 1.15) }]}
                             maxFontSizeMultiplier={1.2}
@@ -712,7 +716,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 )}
 
                 {!!next && (
-                    <View style={[styles.nextCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+                    <View style={[styles.nextCard, large && styles.wide, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
                         <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }} maxFontSizeMultiplier={1.3}>
                             DANACH
                         </Text>
@@ -770,7 +774,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 }}
                 duration={5000}
                 action={{ label: 'Rückgängig', onPress: undo }}
-                wrapperStyle={{ bottom: 150 + insets.bottom }}
+                wrapperStyle={[SNACKBAR_WRAPPER, { bottom: 150 + insets.bottom }]}
             >
                 {undoText}
             </Snackbar>
@@ -797,6 +801,9 @@ const styles = StyleSheet.create({
         width: '100%',
         maxWidth: 520,
         alignSelf: 'center',
+    },
+    wide: {
+        maxWidth: 520,
     },
     stepsRow: {
         flexDirection: 'row',

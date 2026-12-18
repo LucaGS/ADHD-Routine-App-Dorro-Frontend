@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
 import { Text, ActivityIndicator, Button, Snackbar } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SNACKBAR_WRAPPER } from '../lib/layout';
 import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { BackendUrl } from '../constants';
 import { getToken } from '../auth/tokenStorage';
@@ -277,12 +278,22 @@ const RoutineScreen = ({ route, navigation }) => {
                 />
             )}
 
-            <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3500}>
+            {/* Über der Leiste mit „Routine starten“ und der Navigationsleiste. */}
+            <Snackbar
+                visible={!!snackbar}
+                onDismiss={() => setSnackbar(null)}
+                duration={3500}
+                wrapperStyle={SNACKBAR_WRAPPER}
+                style={{ marginBottom: 8 + insets.bottom + (hasActivities ? BOTTOM_BAR_HEIGHT : 0) }}
+            >
                 {snackbar}
             </Snackbar>
         </View>
     );
 };
+
+// Höhe der Leiste unten ohne Navigationsleiste: Abstand oben/unten + Knopf.
+const BOTTOM_BAR_HEIGHT = 12 + 56 + 12;
 
 const styles = StyleSheet.create({
     container: {

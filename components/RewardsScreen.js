@@ -8,6 +8,7 @@ import { EmptyState, ErrorBanner, FormDialog, TextField } from './ui';
 import { IconPicker } from './pickers';
 import { openIdeaGroups } from '../lib/rewardIdeas';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SNACKBAR_WRAPPER } from '../lib/layout';
 
 const REWARD_ICONS = ['🍦', '🎮', '📺', '☕', '🍫', '🛁', '🎧', '📖', '🛍️', '🌳', '🍕', '😴'];
 const COST_PRESETS = [10, 25, 50, 100];
@@ -358,7 +359,13 @@ const RewardsScreen = () => {
                 />
             )}
 
-            <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3500}>
+            <Snackbar
+                visible={!!snackbar}
+                onDismiss={() => setSnackbar(null)}
+                duration={3500}
+                wrapperStyle={SNACKBAR_WRAPPER}
+                style={{ marginBottom: 8 + insets.bottom }}
+            >
                 {snackbar}
             </Snackbar>
         </View>
