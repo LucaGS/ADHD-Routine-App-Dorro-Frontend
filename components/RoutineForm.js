@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Button } from 'react-native-paper';
 import { StyleSheet } from 'react-native';
 import { TextField } from './ui';
 import { ColorPicker, IconPicker, ScheduleEditor, validateSchedule } from './pickers';
@@ -50,8 +51,11 @@ export const useRoutineForm = (routine) => {
     return { values, set, validate, payload, resolveReminder };
 };
 
-export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }) => {
+// collapsible: Beim Anlegen nur Name und Symbol zeigen, der Rest steckt
+// hinter "Mehr Optionen". So geht der Start schnell, Details kommen später.
+export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange, collapsible }) => {
     const { values, set } = form;
+    const [showMore, setShowMore] = useState(!collapsible);
     const update = (patch) => {
         set(patch);
         onChange?.();
@@ -71,6 +75,20 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
                 maxLength={100}
                 style={styles.input}
             />
+            <IconPicker value={values.icon} onChange={(icon) => update({ icon })} icons={ROUTINE_ICONS} />
+            {!showMore && (
+                <Button
+                    icon="chevron-down"
+                    mode="text"
+                    onPress={() => setShowMore(true)}
+                    style={styles.more}
+                    accessibilityLabel="Mehr Optionen zeigen: Beschreibung, Farbe und Zeitplan"
+                >
+                    Mehr Optionen (Zeitplan, Farbe …)
+                </Button>
+            )}
+            {showMore && (
+            <>
             <TextField
                 mode="outlined"
                 label="Beschreibung (optional)"
@@ -82,7 +100,6 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
                 maxLength={1000}
                 style={styles.input}
             />
-            <IconPicker value={values.icon} onChange={(icon) => update({ icon })} icons={ROUTINE_ICONS} />
             <ColorPicker value={values.color} onChange={(color) => update({ color })} />
             <ScheduleEditor
                 days={values.scheduleDays}
@@ -96,6 +113,8 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
                     })
                 }
             />
+            </>
+            )}
         </>
     );
 };
@@ -103,5 +122,9 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange }
 const styles = StyleSheet.create({
     input: {
         marginBottom: 12,
+    },
+    more: {
+        alignSelf: 'flex-start',
+        marginBottom: 4,
     },
 });

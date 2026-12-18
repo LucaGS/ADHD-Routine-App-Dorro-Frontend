@@ -1,12 +1,12 @@
-import { View, Alert, StyleSheet, RefreshControl } from 'react-native';
-import { ActivityIndicator, IconButton, FAB, Snackbar, Button, Text, Menu } from 'react-native-paper';
+import { View, Alert, StyleSheet, RefreshControl, Pressable } from 'react-native';
+import { ActivityIndicator, IconButton, FAB, Snackbar, Button, Text, Menu, Icon } from 'react-native-paper';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { useFocusEffect } from '@react-navigation/native';
 import { useState, useLayoutEffect, useCallback, useEffect, useRef, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackendUrl } from '../constants';
-import { getToken } from '../auth/tokenStorage';
+import { getToken, removeToken, isAuthError } from '../auth/tokenStorage';
 import RoutineItem from './RoutineItem';
 import RoutineAdder from './RoutineAdder';
 import RoutineEditor from './RoutineEditor';
@@ -18,6 +18,8 @@ import { syncReminders } from '../lib/notifications';
 import { fetchWhileWaking } from '../lib/wakeFetch';
 import { SORT_OPTIONS, sortOptionFor, sortRoutines } from '../lib/routineSort';
 import { CONTENT_MAX_WIDTH, SNACKBAR_WRAPPER, useScreenSize } from '../lib/layout';
+import { isScheduledOn } from '../lib/schedule';
+import { loadActiveSession, clearActiveSession } from '../lib/activeSession';
 
 // Zuletzt geladene Routinen, damit die Liste beim Öffnen sofort da ist,
 // auch wenn der Server erst aufwachen muss.
@@ -41,6 +43,9 @@ const MainScreen = ({ navigation }) => {
     const [sortKey, setSortKey] = useState('manual');
     const [localOrder, setLocalOrder] = useState(null);
     const [sortMenuVisible, setSortMenuVisible] = useState(false);
+    // Geplante Routinen stehen schon im Tagesplan; unten nur auf Wunsch alle.
+    const [showAll, setShowAll] = useState(false);
+    const [stars, setStars] = useState(null); // { balance, nextReward }
     const inFlight = useRef(false);
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
@@ -60,13 +65,6 @@ const MainScreen = ({ navigation }) => {
                         onPress={() => navigation.navigate('History')}
                         iconColor={theme.colors.onSurface}
                         accessibilityLabel="Verlauf und Erfolge"
-                    />
-                    <IconButton
-                        icon="gift-outline"
-                        size={24}
-                        onPress={() => navigation.navigate('Rewards')}
-                        iconColor={theme.colors.onSurface}
-                        accessibilityLabel="Belohnungen"
                     />
                     <IconButton
                         icon="cog-outline"
@@ -108,6 +106,29 @@ const MainScreen = ({ navigation }) => {
     );
     const canReorder = sortKey === 'manual';
 
+    const hasSchedule = routines.some((r) => r.scheduleDays);
+    const plannedIds = useMemo(
+        () => new Set(routines.filter((r) => isScheduledOn(r, selectedDate)).map((r) => r.id)),
+        [routines, selectedDate]
+    );
+    const filterPlanned = hasSchedule && !showAll && plannedIds.size > 0;
+    const visibleRoutines = useMemo(
+        () => (filterPlanned ? sortedRoutines.filter((r) => !plannedIds.has(r.id)) : sortedRoutines),
+        [filterPlanned, sortedRoutines, plannedIds]
+    );
+
+    // Bei ausgeblendeten Routinen behalten diese ihren Platz in der Gesamtliste;
+    // nur die sichtbaren tauschen untereinander die Plätze.
+    const saveVisibleOrder = (orderedVisible) => {
+        if (!filterPlanned) {
+            saveOrder(orderedVisible);
+            return;
+        }
+        const queue = [...orderedVisible];
+        const merged = sortedRoutines.map((r) => (plannedIds.has(r.id) ? r : queue.shift()));
+        saveOrder(merged);
+    };
+
     const chooseSort = (key) => {
         setSortMenuVisible(false);
         setSortKey(key);
@@ -137,11 +158,11 @@ const MainScreen = ({ navigation }) => {
 
     const moveRoutine = (index, delta) => {
         const target = index + delta;
-        if (target < 0 || target >= sortedRoutines.length) return;
-        const ordered = [...sortedRoutines];
+        if (target < 0 || target >= visibleRoutines.length) return;
+        const ordered = [...visibleRoutines];
         const [item] = ordered.splice(index, 1);
         ordered.splice(target, 0, item);
-        saveOrder(ordered);
+        saveVisibleOrder(ordered);
     };
 
     const fetchRoutines = useCallback(async () => {
@@ -165,6 +186,16 @@ const MainScreen = ({ navigation }) => {
                 { onWaking: () => setWaking(true) }
             );
 
+            // Login abgelaufen oder auf einem anderen Gerät abgemeldet:
+            // zur Anmeldung, statt dauerhaft einen Ladefehler zu zeigen.
+            if (isAuthError(response.status)) {
+                await removeToken();
+                navigation.reset({
+                    index: 1,
+                    routes: [{ name: 'Welcome' }, { name: 'Login', params: { expired: true } }],
+                });
+                return;
+            }
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
@@ -196,19 +227,40 @@ const MainScreen = ({ navigation }) => {
         }
     }, []);
 
+    // Sterne-Stand und nächstes Ziel für die Zeile oben auf der Startseite.
+    const fetchStars = useCallback(async () => {
+        try {
+            const [summary, rewards] = await Promise.all([
+                apiFetch('/api/v1/Reward/summary'),
+                apiFetch('/api/v1/Reward/all'),
+            ]);
+            const balance = Number(summary?.balance) || 0;
+            const list = (Array.isArray(rewards) ? rewards : []).filter((r) => Number(r.cost) > 0);
+            // Ziel: die günstigste Belohnung, die noch nicht reicht; sonst eine, die schon reicht.
+            const missing = list.filter((r) => r.cost > balance).sort((a, b) => a.cost - b.cost)[0];
+            const affordable = list.filter((r) => r.cost <= balance).sort((a, b) => b.cost - a.cost)[0];
+            setStars({ balance, next: missing ?? null, ready: affordable ?? null, hasRewards: list.length > 0 });
+        } catch (err) {
+            // Nicht kritisch: Dann fehlt nur die Sterne-Zeile.
+            console.error('Error fetching stars:', err);
+        }
+    }, []);
+
     // Bei jedem Zurückkehren neu laden: nach einer Session, einer Vorlage
     // oder Änderungen in einer Routine.
     useFocusEffect(
         useCallback(() => {
             fetchRoutines();
             fetchRuns();
-        }, [fetchRoutines, fetchRuns])
+            fetchStars();
+        }, [fetchRoutines, fetchRuns, fetchStars])
     );
 
     const onRefresh = () => {
         setRefreshing(true);
         fetchRoutines();
         fetchRuns();
+        fetchStars();
     };
 
     const reminderHint = (meta) => {
@@ -256,8 +308,17 @@ const MainScreen = ({ navigation }) => {
                 throw new Error(`HTTP ${response.status}`);
             }
 
-            setRoutines(prev => prev.filter(r => r.id !== routine.id));
+            setRoutines(prev => {
+                const next = prev.filter(r => r.id !== routine.id);
+                // Erinnerungen der gelöschten Routine sofort abbestellen.
+                syncReminders(next);
+                AsyncStorage.setItem(ROUTINES_CACHE_KEY, JSON.stringify(next)).catch(() => {});
+                return next;
+            });
             setEditingRoutine(current => current && current.id === routine.id ? null : current);
+            // Eine angefangene Session dieser Routine nicht beim nächsten Start fortsetzen.
+            const active = await loadActiveSession();
+            if (active?.routineId === routine.id) clearActiveSession();
             setSnackbar(`„${routine.name}“ wurde gelöscht.`);
         } catch (err) {
             console.error('Error deleting routine:', err);
@@ -265,10 +326,26 @@ const MainScreen = ({ navigation }) => {
         }
     };
 
-    const startRoutine = (routine) =>
-        navigation.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+    const openRoutine = (routine, extra) =>
+        navigation.navigate('Routine', { routineId: routine.id, routineName: routine.name, routine, ...extra });
 
-    const hasSchedule = routines.some((r) => r.scheduleDays);
+    // Eine Routine ohne Schritte lässt sich nicht starten: dann direkt Schritte anlegen.
+    const isEmptyRoutine = (routine) => Number.isFinite(routine?.activityCount) && routine.activityCount === 0;
+    const startRoutine = (routine) =>
+        isEmptyRoutine(routine)
+            ? openRoutine(routine, { openAdder: true })
+            : navigation.navigate('StartedRoutineSession', { routineId: routine.id, routineName: routine.name, routine });
+
+    const starsText = (() => {
+        if (!stars) return null;
+        const count = `${stars.balance} ${stars.balance === 1 ? 'Stern' : 'Sterne'}`;
+        if (stars.ready && !stars.next) return `${count} · ${stars.ready.icon ? `${stars.ready.icon} ` : ''}${stars.ready.name} ist drin!`;
+        if (stars.next) {
+            const left = stars.next.cost - stars.balance;
+            return `${count} · noch ${left} bis ${stars.next.icon ? `${stars.next.icon} ` : ''}${stars.next.name}`;
+        }
+        return `${count} · Belohnung festlegen`;
+    })();
 
     if (loading) {
         return (
@@ -301,11 +378,11 @@ const MainScreen = ({ navigation }) => {
             )}
 
             <DraggableFlatList
-                data={sortedRoutines}
+                data={visibleRoutines}
                 keyExtractor={(item) => item.id.toString()}
                 activationDistance={8}
                 onDragEnd={({ data, from, to }) => {
-                    if (from !== to) saveOrder(data);
+                    if (from !== to) saveVisibleOrder(data);
                 }}
                 renderItem={({ item, drag, isActive, getIndex }) => {
                     const index = getIndex?.() ?? -1;
@@ -316,9 +393,9 @@ const MainScreen = ({ navigation }) => {
                             isActive={isActive}
                             canReorder={canReorder}
                             onMoveUp={index > 0 ? () => moveRoutine(index, -1) : undefined}
-                            onMoveDown={index >= 0 && index < sortedRoutines.length - 1 ? () => moveRoutine(index, 1) : undefined}
+                            onMoveDown={index >= 0 && index < visibleRoutines.length - 1 ? () => moveRoutine(index, 1) : undefined}
                             onReorderHint={() => setSnackbar('Zum Verschieben oben „Sortieren: Eigene“ wählen.')}
-                            onPress={() => navigation.navigate('Routine', { routineId: item.id, routineName: item.name, routine: item })}
+                            onPress={() => openRoutine(item)}
                             onStart={() => startRoutine(item)}
                             onEdit={() => setEditingRoutine(item)}
                             onDelete={() => confirmDelete(item)}
@@ -327,6 +404,26 @@ const MainScreen = ({ navigation }) => {
                 }}
                 ListHeaderComponent={
                     <>
+                        {!!starsText && routines.length > 0 && (
+                            <Pressable
+                                onPress={() => navigation.navigate('Rewards')}
+                                android_ripple={{ color: theme.colors.surfaceVariant }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${starsText}. Belohnungen öffnen`}
+                                style={[styles.starsRow, { backgroundColor: theme.colors.primaryContainer }]}
+                            >
+                                <Icon source="star" size={18} color={theme.colors.onPrimaryContainer} />
+                                <Text
+                                    variant="labelLarge"
+                                    numberOfLines={1}
+                                    maxFontSizeMultiplier={1.25}
+                                    style={[styles.starsText, { color: theme.colors.onPrimaryContainer }]}
+                                >
+                                    {starsText}
+                                </Text>
+                                <Icon source="chevron-right" size={18} color={theme.colors.onPrimaryContainer} />
+                            </Pressable>
+                        )}
                         {hasSchedule && (
                             <WeekPlan
                                 routines={routines}
@@ -334,6 +431,7 @@ const MainScreen = ({ navigation }) => {
                                 selectedDate={selectedDate}
                                 onSelectDate={setSelectedDate}
                                 onStart={startRoutine}
+                                onOpen={openRoutine}
                             />
                         )}
                         {routines.length > 0 && (
@@ -344,8 +442,18 @@ const MainScreen = ({ navigation }) => {
                                     numberOfLines={1}
                                     maxFontSizeMultiplier={1.25}
                                 >
-                                    Alle Routinen
+                                    {filterPlanned ? 'Weitere Routinen' : 'Alle Routinen'}
                                 </Text>
+                                {hasSchedule && plannedIds.size > 0 && (
+                                    <Button
+                                        compact
+                                        onPress={() => setShowAll((v) => !v)}
+                                        maxFontSizeMultiplier={1.25}
+                                        accessibilityLabel={showAll ? 'Geplante Routinen in der Liste ausblenden' : 'Alle Routinen in der Liste zeigen'}
+                                    >
+                                        {showAll ? 'Geplante ausblenden' : 'Alle zeigen'}
+                                    </Button>
+                                )}
                                 {routines.length > 1 && (
                                     <Menu
                                         visible={sortMenuVisible}
@@ -374,7 +482,16 @@ const MainScreen = ({ navigation }) => {
                                 )}
                             </View>
                         )}
-                        {canReorder && routines.length > 1 && !localOrder && (
+                        {filterPlanned && visibleRoutines.length === 0 && (
+                            <Text
+                                variant="bodySmall"
+                                style={[styles.reorderHint, { color: theme.colors.onSurfaceVariant }]}
+                                maxFontSizeMultiplier={1.25}
+                            >
+                                Alle deine Routinen stehen oben im Plan.
+                            </Text>
+                        )}
+                        {canReorder && visibleRoutines.length > 1 && !localOrder && (
                             <Text
                                 variant="labelSmall"
                                 style={[styles.reorderHint, { color: theme.colors.onSurfaceVariant }]}
@@ -399,7 +516,7 @@ const MainScreen = ({ navigation }) => {
                     ) : null
                 }
                 ListEmptyComponent={
-                    !error && (
+                    !error && routines.length === 0 && (
                         <EmptyState
                             icon="playlist-check"
                             title="Noch keine Routinen"
@@ -442,8 +559,10 @@ const MainScreen = ({ navigation }) => {
                 <RoutineAdder
                     onClose={() => setShowRoutineAdder(false)}
                     onRoutineAdded={(routine, meta) => {
-                        fetchRoutines();
-                        if (!reminderHint(meta) && routine?.name) setSnackbar(`„${routine.name}“ angelegt.`);
+                        reminderHint(meta);
+                        // Weiter geht es direkt mit den Schritten, statt zurück in die Liste.
+                        if (routine?.id) openRoutine(routine, { openAdder: true });
+                        else fetchRoutines();
                     }}
                 />
             )}
@@ -524,6 +643,19 @@ const styles = StyleSheet.create({
     },
     listEmpty: {
         flexGrow: 1,
+    },
+    starsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        minHeight: 44,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        marginBottom: 10,
+        overflow: 'hidden',
+    },
+    starsText: {
+        flex: 1,
     },
     headerActions: {
         flexDirection: 'row',

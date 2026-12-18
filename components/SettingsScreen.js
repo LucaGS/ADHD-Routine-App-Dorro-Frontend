@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { List, Button, SegmentedButtons, Text, IconButton } from 'react-native-paper';
+import { List, Button, SegmentedButtons, Text, IconButton, Switch } from 'react-native-paper';
 import { logout } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
 import {
     SOUND_OPTIONS, NO_SOUND, END_SOUND_KEY, HALFWAY_SOUND_KEY,
-    loadSoundSettings, saveSoundSetting, soundLabel, playPreview, stopPreview,
+    loadSoundSettings, saveSoundSetting, soundLabel, playPreview, stopPreview, saveOvertimeNudge,
 } from '../lib/sounds';
 import appConfig from '../app.json';
 import { apiFetch, getToken } from '../lib/api';
@@ -104,7 +104,7 @@ const SettingsScreen = ({ navigation }) => {
     const { theme, preference, setPreference } = useTheme();
     // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
     const insets = useSafeAreaInsets();
-    const [sounds, setSounds] = useState({ end: 'klassik', halfway: 'klassik' });
+    const [sounds, setSounds] = useState({ end: 'klassik', halfway: 'klassik', nudge: true });
     const [openPicker, setOpenPicker] = useState(null); // 'end' | 'halfway' | null
     const [sendingTest, setSendingTest] = useState(false);
 
@@ -201,6 +201,29 @@ const SettingsScreen = ({ navigation }) => {
                     onChange={(id) => chooseSound('halfway', id)}
                     open={openPicker === 'halfway'}
                     onToggle={() => togglePicker('halfway')}
+                />
+                <View style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]} />
+                <List.Item
+                    title="Bei Überzeit erneut erinnern"
+                    description="Alle 5 Min., höchstens dreimal"
+                    titleStyle={{ color: theme.colors.onSurface }}
+                    descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+                    left={(props) => <List.Icon {...props} icon="bell-badge-outline" />}
+                    right={() => (
+                        <Switch
+                            value={sounds.nudge}
+                            onValueChange={(nudge) => {
+                                setSounds((prev) => ({ ...prev, nudge }));
+                                saveOvertimeNudge(nudge);
+                            }}
+                            accessibilityLabel="Bei Überzeit erneut erinnern"
+                        />
+                    )}
+                    onPress={() => {
+                        const nudge = !sounds.nudge;
+                        setSounds((prev) => ({ ...prev, nudge }));
+                        saveOvertimeNudge(nudge);
+                    }}
                 />
             </Section>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { Text, Portal, Dialog, Button, Icon } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
@@ -19,12 +19,16 @@ const TemplatesScreen = ({ navigation }) => {
     const [selected, setSelected] = useState(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
+    // Bricht die Übernahme mittendrin ab (z. B. Netz weg), macht "Erneut
+    // übernehmen" dort weiter, statt die Routine ein zweites Mal anzulegen.
+    const progressRef = useRef(null);
 
     const adopt = async (template) => {
         setSaving(true);
         setError(null);
         try {
-            const routine = await apiFetch('/api/v1/Routine', {
+            const resume = progressRef.current?.key === template.key ? progressRef.current : null;
+            const routine = resume ? resume.routine : await apiFetch('/api/v1/Routine', {
                 method: 'POST',
                 body: {
                     name: template.name,
@@ -37,8 +41,9 @@ const TemplatesScreen = ({ navigation }) => {
                     reminderEnabled: false,
                 },
             });
+            progressRef.current = { key: template.key, routine, done: resume ? resume.done : 0 };
             // Nacheinander, damit die Reihenfolge stimmt.
-            for (let i = 0; i < template.activities.length; i += 1) {
+            for (let i = progressRef.current.done; i < template.activities.length; i += 1) {
                 const a = template.activities[i];
                 await apiFetch('/api/v1/Activity', {
                     method: 'POST',
@@ -51,7 +56,9 @@ const TemplatesScreen = ({ navigation }) => {
                         position: i + 1,
                     },
                 });
+                progressRef.current.done = i + 1;
             }
+            progressRef.current = null;
             setSelected(null);
             navigation.replace('Routine', { routineId: routine.id, routineName: routine.name, routine });
         } catch (err) {

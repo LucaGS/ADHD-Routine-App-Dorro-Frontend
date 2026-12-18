@@ -3,10 +3,11 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { Text, Icon, IconButton } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
 import { WEEKDAYS, addDays, dayKey, isScheduledOn, startOfWeek } from '../lib/schedule';
+import { isCompleteRun } from '../lib/achievements';
 
 // Wochenansicht oben auf der Startseite: welcher Tag hat welche Routinen,
 // und was davon ist schon erledigt. Antippen eines Tages zeigt dessen Plan.
-const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
+const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart, onOpen }) => {
     const { theme } = useTheme();
     const today = new Date();
     const todayKey = dayKey(today);
@@ -15,6 +16,8 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
 
     const doneByDay = {};
     (runs ?? []).forEach((run) => {
+        // Abgebrochene Durchläufe bringen Sterne, haken die Routine aber nicht ab.
+        if (!isCompleteRun(run)) return;
         const key = dayKey(new Date(run.finishedAt));
         (doneByDay[key] = doneByDay[key] || new Set()).add(run.routineId);
     });
@@ -98,8 +101,12 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                 planned.map((r) => {
                     const done = doneSet.has(r.id);
                     return (
-                        <View
+                        <Pressable
                             key={r.id}
+                            onPress={onOpen ? () => onOpen(r) : undefined}
+                            android_ripple={{ color: theme.colors.surfaceVariant }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${r.name} öffnen${done ? ', erledigt' : ''}`}
                             style={[styles.agendaRow, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}
                         >
                             <View style={[styles.agendaBar, { backgroundColor: r.color || theme.colors.primary }]} />
@@ -123,7 +130,7 @@ const WeekPlan = ({ routines, runs, selectedDate, onSelectDate, onStart }) => {
                                     />
                                 )
                             )}
-                        </View>
+                        </Pressable>
                     );
                 })
             )}
