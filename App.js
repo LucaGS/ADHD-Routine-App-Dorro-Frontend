@@ -3,6 +3,7 @@ import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getToken, refreshToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, ActivityIndicator } from 'react-native-paper';
@@ -188,15 +189,22 @@ const AppContent = () => {
 
 export default function App() {
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <ThemeProvider>
-        <AppContent />
-      </ThemeProvider>
-    </SafeAreaProvider>
+    // Ohne diese Wurzel erkennt react-native-gesture-handler keine Gesten:
+    // Ziehen in den Listen (Aktivitäten, Routinen sortieren) tut dann nichts.
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <ThemeProvider>
+          <AppContent />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
