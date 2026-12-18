@@ -75,7 +75,7 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange, 
                 maxLength={100}
                 style={styles.input}
             />
-            <IconPicker value={values.icon} onChange={(icon) => update({ icon })} icons={ROUTINE_ICONS} />
+            <IconPicker value={values.icon} onChange={(icon) => update({ icon })} icons={ROUTINE_ICONS} suggestFor={values.name} />
             {!showMore && (
                 <Button
                     icon="chevron-down"
