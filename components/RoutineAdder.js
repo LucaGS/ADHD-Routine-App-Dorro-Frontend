@@ -36,10 +36,10 @@ const RoutineAdder = ({ onClose, onRoutineAdded }) => {
             error={error}
             onDismiss={onClose}
             onSubmit={handleSubmit}
-            submitLabel="Anlegen"
+            submitLabel="Weiter"
             loading={loading}
         >
-            <RoutineFormFields form={form} autoFocus onSubmitEditing={handleSubmit} onChange={() => setError(null)} />
+            <RoutineFormFields form={form} collapsible autoFocus onSubmitEditing={handleSubmit} onChange={() => setError(null)} />
         </FormDialog>
     );
 };

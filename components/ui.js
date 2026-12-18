@@ -87,6 +87,8 @@ export const FormDialog = ({
     loading,
     destructiveLabel,
     onDestructive,
+    secondarySubmitLabel,
+    onSecondarySubmit,
 }) => {
     const { theme } = useTheme();
     return (
@@ -126,6 +128,11 @@ export const FormDialog = ({
                         <Button onPress={onDismiss} disabled={loading}>
                             Abbrechen
                         </Button>
+                        {!!onSecondarySubmit && (
+                            <Button mode="outlined" onPress={onSecondarySubmit} disabled={loading}>
+                                {secondarySubmitLabel}
+                            </Button>
+                        )}
                         <Button mode="contained" onPress={onSubmit} loading={loading} disabled={loading}>
                             {submitLabel}
                         </Button>
@@ -139,9 +146,11 @@ export const FormDialog = ({
 const DURATION_PRESETS = [1, 2, 5, 10, 15, 30];
 
 // Auswählen statt tippen: Häufige Dauern als Chips, eigenes Feld für den Rest.
+// "Ohne Timer" (0) ist für Schritte gedacht, die keine feste Dauer haben.
 export const DurationPicker = ({ value, onChange }) => {
     const { theme } = useTheme();
     const numeric = parseInt(value, 10);
+    const untimed = numeric === 0;
     return (
         <View style={styles.durationBlock}>
             <Text variant="labelLarge" style={[styles.durationLabel, { color: theme.colors.onSurfaceVariant }]}>
@@ -164,6 +173,20 @@ export const DurationPicker = ({ value, onChange }) => {
                         {m} Min.
                     </Chip>
                 ))}
+                <Chip
+                    selected={untimed}
+                    showSelectedCheck={false}
+                    mode={untimed ? 'flat' : 'outlined'}
+                    icon="timer-off-outline"
+                    onPress={() => onChange('0')}
+                    style={[styles.chip, untimed && { backgroundColor: theme.colors.primaryContainer }]}
+                    textStyle={untimed ? { color: theme.colors.onPrimaryContainer } : undefined}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: untimed }}
+                    accessibilityLabel="Ohne Timer"
+                >
+                    Ohne Timer
+                </Chip>
             </View>
             <TextInput
                 mode="outlined"
@@ -181,6 +204,7 @@ export const DurationPicker = ({ value, onChange }) => {
 
 export const formatMinutes = (minutes) => {
     const m = Number(minutes) || 0;
+    if (m === 0) return 'ohne Timer';
     if (m < 60) return `${m} Min.`;
     const h = Math.floor(m / 60);
     const rest = m % 60;

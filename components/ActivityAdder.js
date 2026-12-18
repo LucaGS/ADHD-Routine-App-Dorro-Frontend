@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
@@ -10,7 +10,8 @@ import { ACTIVITY_ICONS } from '../lib/appearance';
 export const validateActivity = (name, duration) => {
     if (!name.trim()) return 'Gib der Aktivität einen Namen.';
     const minutes = parseInt(duration, 10);
-    if (!Number.isFinite(minutes) || minutes < 1) return 'Wähle eine Dauer von mindestens 1 Minute.';
+    // 0 = ohne Timer
+    if (!Number.isFinite(minutes) || minutes < 0) return 'Wähle eine Dauer oder „Ohne Timer“.';
     if (minutes > 1440) return 'Eine Aktivität kann höchstens 1440 Minuten (24 Std.) dauern.';
     return null;
 };
@@ -23,8 +24,18 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
     const [icon, setIcon] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    // Mit "Speichern & nächste" bleibt der Dialog offen. Die Felder sind
+    // ungesteuert, deshalb werden sie über einen neuen key geleert.
+    const [formKey, setFormKey] = useState(0);
+    const [addedCount, setAddedCount] = useState(0);
+    const startCount = useRef(currentActivityCount);
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (keepOpen = false) => {
+        // "Fertig" mit leerem Feld nach schon angelegten Schritten: einfach schließen.
+        if (!keepOpen && addedCount > 0 && !name.trim()) {
+            onClose();
+            return;
+        }
         const validationError = validateActivity(name, duration);
         if (validationError) {
             setError(validationError);
@@ -46,7 +57,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                     name: name.trim(),
                     description: description.trim(),
                     duration: parseInt(duration, 10),
-                    position: currentActivityCount + 1,
+                    position: startCount.current + addedCount + 1,
                     imgName: photo?.name ?? '',
                     icon
                 })
@@ -57,7 +68,16 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
             }
 
             onActivityAdded?.();
-            onClose();
+            if (keepOpen) {
+                // Dauer und Symbol bleiben als Vorschlag für den nächsten Schritt.
+                setAddedCount((n) => n + 1);
+                setName('');
+                setDescription('');
+                setPhoto(null);
+                setFormKey((k) => k + 1);
+            } else {
+                onClose();
+            }
         } catch (err) {
             console.error('[ActivityAdder] error adding activity', err);
             setError('Die Aktivität konnte nicht hinzugefügt werden. Versuche es erneut.');
@@ -68,14 +88,17 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
 
     return (
         <FormDialog
-            title="Neue Aktivität"
+            title={addedCount > 0 ? `Neue Aktivität (${addedCount} hinzugefügt)` : 'Neue Aktivität'}
             error={error}
             onDismiss={onClose}
-            onSubmit={handleSubmit}
-            submitLabel="Hinzufügen"
+            onSubmit={() => handleSubmit(false)}
+            submitLabel={addedCount > 0 ? 'Fertig' : 'Hinzufügen'}
+            secondarySubmitLabel="+ Nächste"
+            onSecondarySubmit={() => handleSubmit(true)}
             loading={loading}
         >
             <TextField
+                key={`name-${formKey}`}
                 mode="outlined"
                 label="Was ist zu tun?"
                 placeholder="z. B. Zähne putzen"
@@ -84,13 +107,15 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                 // Lange Namen umbrechen statt seitlich zu scrollen, Enter schließt die Tastatur
                 multiline
                 submitBehavior="blurAndSubmit"
-                returnKeyType="done"
+                returnKeyType="next"
+                onSubmitEditing={() => handleSubmit(true)}
                 autoFocus
                 autoCapitalize="sentences"
                 maxLength={100}
                 style={styles.input}
             />
             <TextField
+                key={`note-${formKey}`}
                 mode="outlined"
                 label="Notiz (optional)"
                 value={description}

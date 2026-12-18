@@ -37,6 +37,8 @@ const RoutineItem = ({
     const hasStats = Number.isFinite(routine.activityCount);
     const steps = hasStats ? routine.activityCount : null;
     const minutes = Number(routine.totalDuration) || 0;
+    // Ohne Schritte gibt es nichts zu starten: Der Knopf führt dann zum Anlegen.
+    const isEmpty = hasStats && steps === 0;
 
     // Kurzinfo in einer Zeile: Startzeit/Tage und Dauer.
     const summaryParts = [];
@@ -119,13 +121,13 @@ const RoutineItem = ({
                     />
 
                     <IconButton
-                        icon="play"
+                        icon={isEmpty ? 'plus' : 'play'}
                         mode="contained"
                         size={20}
-                        containerColor={theme.colors.primary}
-                        iconColor={theme.colors.onPrimary}
+                        containerColor={isEmpty ? theme.colors.secondaryContainer : theme.colors.primary}
+                        iconColor={isEmpty ? theme.colors.onSecondaryContainer : theme.colors.onPrimary}
                         onPress={onStart}
-                        accessibilityLabel={`${routine.name} starten`}
+                        accessibilityLabel={isEmpty ? `Schritte zu ${routine.name} hinzufügen` : `${routine.name} starten`}
                         style={styles.playButton}
                     />
                 </View>
