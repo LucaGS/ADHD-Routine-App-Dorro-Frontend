@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, ScrollView, KeyboardAvoidingView, Platform, View } from 'react-native';
-import { Button, HelperText } from 'react-native-paper';
+import { Button, HelperText, TextInput } from 'react-native-paper';
 import { setToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
@@ -18,25 +18,22 @@ const SignupScreen = ({ navigation }) => {
   // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
   const insets = useSafeAreaInsets();
   const [firstname, setFirstname] = useState('');
-  const [lastname, setLastname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  // Ein Passwortfeld mit "Anzeigen" statt zweimal tippen.
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [waking, setWaking] = useState(false);
-  const lastnameRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
-  const confirmRef = useRef(null);
 
   const emailInvalid = email.length > 0 && !/^\S+@\S+\.\S+$/.test(email.trim());
   const passwordTooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
-  const passwordsDiffer = confirmPassword.length > 0 && password !== confirmPassword;
 
   const canSubmit =
-    firstname.trim() && lastname.trim() && email.trim() && password && confirmPassword &&
-    !emailInvalid && !passwordTooShort && !passwordsDiffer && !loading;
+    firstname.trim() && email.trim() && password &&
+    !emailInvalid && !passwordTooShort && !loading;
 
   const handleSignup = async () => {
     if (!canSubmit) return;
@@ -52,7 +49,6 @@ const SignupScreen = ({ navigation }) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             firstname: firstname.trim(),
-            lastname: lastname.trim(),
             email: email.trim().toLowerCase(),
             password,
           }),
@@ -95,33 +91,18 @@ const SignupScreen = ({ navigation }) => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
-        <View style={styles.row}>
-          <TextField
-            mode="outlined"
-            label="Vorname"
-            value={firstname}
-            onChangeText={setFirstname}
-            autoCapitalize="words"
-            textContentType="givenName"
-            autoComplete="name-given"
-            returnKeyType="next"
-            onSubmitEditing={() => lastnameRef.current?.focus()}
-            style={styles.half}
-          />
-          <TextField
-            ref={lastnameRef}
-            mode="outlined"
-            label="Nachname"
-            value={lastname}
-            onChangeText={setLastname}
-            autoCapitalize="words"
-            textContentType="familyName"
-            autoComplete="name-family"
-            returnKeyType="next"
-            onSubmitEditing={() => emailRef.current?.focus()}
-            style={styles.half}
-          />
-        </View>
+        <TextField
+          mode="outlined"
+          label="Vorname"
+          value={firstname}
+          onChangeText={setFirstname}
+          autoCapitalize="words"
+          textContentType="givenName"
+          autoComplete="name-given"
+          returnKeyType="next"
+          onSubmitEditing={() => emailRef.current?.focus()}
+          style={styles.first}
+        />
 
         <TextField
           ref={emailRef}
@@ -149,36 +130,27 @@ const SignupScreen = ({ navigation }) => {
           label="Passwort"
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
+          secureTextEntry={!showPassword}
           maxLength={MAX_PASSWORD_LENGTH}
           textContentType="newPassword"
           autoComplete="new-password"
-          returnKeyType="next"
-          onSubmitEditing={() => confirmRef.current?.focus()}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="go"
+          onSubmitEditing={handleSignup}
           error={passwordTooShort}
           style={styles.input}
+          right={
+            <TextInput.Icon
+              icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+              onPress={() => setShowPassword((v) => !v)}
+              accessibilityLabel={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+              forceTextInputFocus={false}
+            />
+          }
         />
         <HelperText type={passwordTooShort ? 'error' : 'info'} visible>
           Mindestens {MIN_PASSWORD_LENGTH} Zeichen.
-        </HelperText>
-
-        <TextField
-          ref={confirmRef}
-          mode="outlined"
-          label="Passwort wiederholen"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          secureTextEntry
-          maxLength={MAX_PASSWORD_LENGTH}
-          textContentType="newPassword"
-          autoComplete="new-password"
-          returnKeyType="go"
-          onSubmitEditing={handleSignup}
-          error={passwordsDiffer}
-          style={styles.input}
-        />
-        <HelperText type="error" visible={passwordsDiffer}>
-          Die Passwörter stimmen nicht überein.
         </HelperText>
 
         <HelperText type="error" visible={!!error} accessibilityLiveRegion="polite">
@@ -220,13 +192,8 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignSelf: 'center',
   },
-  row: {
-    flexDirection: 'row',
-    gap: 12,
+  first: {
     marginBottom: 24,
-  },
-  half: {
-    flex: 1,
   },
   input: {
     marginTop: 0,

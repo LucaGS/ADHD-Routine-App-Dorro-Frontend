@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Alert, AccessibilityInfo, Image, Pressable, useWindowDimensions } from 'react-native';
-import { Text, Button, ProgressBar, ActivityIndicator, Icon } from 'react-native-paper';
+import { Text, Button, ProgressBar, ActivityIndicator, Icon, Snackbar } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
@@ -10,7 +10,7 @@ import { buildActivityImagePath } from '../utils/activityImage';
 import { apiFetch } from '../lib/api';
 import { rescheduleStepEnds, clearStepEnds } from '../lib/notifications';
 import { loadActiveSession, saveActiveSession, clearActiveSession } from '../lib/activeSession';
-import { loadSoundSettings, loadSound, NO_SOUND } from '../lib/sounds';
+import { loadSoundSettings, loadSound, NO_SOUND, OVERTIME_NUDGE_MINUTES, OVERTIME_NUDGE_COUNT } from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
 
 const formatClock = (totalSeconds) => {
@@ -28,6 +28,13 @@ const spokenTime = (totalSeconds) => {
     if (minutes) parts.push(`${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'}`);
     if (seconds || !minutes) parts.push(`${seconds} ${seconds === 1 ? 'Sekunde' : 'Sekunden'}`);
     return parts.join(' ');
+};
+
+// Wie viele Überzeit-Erinnerungen bei diesem Stand schon fällig waren.
+const nudgesDue = (stepMs, elapsedMs) => {
+    if (stepMs <= 0 || elapsedMs < stepMs) return 0;
+    const over = elapsedMs - stepMs;
+    return Math.min(OVERTIME_NUDGE_COUNT, Math.floor(over / (OVERTIME_NUDGE_MINUTES * 60 * 1000)));
 };
 
 // Kleiner Knopf mit Symbol über der Beschriftung: drei passen nebeneinander,
@@ -103,6 +110,12 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const runPayloadRef = useRef(null);
     const skippedRef = useRef(0);
     const [soundsReady, setSoundsReady] = useState(false);
+    // Erneute Erinnerung bei Überzeit (Einstellung) und wie viele schon kamen.
+    const nudgeEnabledRef = useRef(true);
+    const nudgesPlayedRef = useRef(0);
+    // Rückgängig nach "Erledigt"/"Überspringen": Stand vor dem Tippen.
+    const undoRef = useRef(null);
+    const [undoText, setUndoText] = useState(null);
 
     // --- Daten ---------------------------------------------------------------
     const fetchActivities = useCallback(async () => {
@@ -188,6 +201,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         // Ton für Halbzeit nicht nachholen, wenn sie schon vorbei ist.
         halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs / 2;
         endPlayedRef.current = stepMs > 0 && elapsed >= stepMs;
+        nudgesPlayedRef.current = nudgesDue(stepMs, elapsed);
         setError(null);
     };
 
@@ -203,6 +217,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
             try {
                 const settings = await loadSoundSettings();
                 endSoundIdRef.current = settings.end;
+                nudgeEnabledRef.current = settings.nudge !== false;
                 for (const moment of ['halfway', 'end']) {
                     if (cancelled) return;
                     const sound = await loadSound(settings[moment]);
@@ -246,6 +261,8 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const remainingMs = durationMs - elapsedMs;
     const overtime = hasTimer && remainingMs <= 0;
     const progress = hasTimer ? Math.min(1, elapsedMs / durationMs) : 0;
+    const elapsedMsRef = useRef(0);
+    elapsedMsRef.current = elapsedMs;
 
     useEffect(() => {
         if (!hasTimer || finished) return;
@@ -263,12 +280,25 @@ const StartedRoutineSession = ({ route, navigation }) => {
             if (remainingMs > -3000) playSound('end');
             AccessibilityInfo.announceForAccessibility(`Zeit ist um: ${current?.name ?? ''}`);
         }
+        // Weiter über der Zeit: alle paar Minuten sanft nachfragen.
+        if (nudgeEnabledRef.current && remainingMs <= 0) {
+            const due = nudgesDue(durationMs, elapsedMs);
+            if (due > nudgesPlayedRef.current) {
+                nudgesPlayedRef.current = due;
+                const sinceDue = -remainingMs - due * OVERTIME_NUDGE_MINUTES * 60 * 1000;
+                if (sinceDue < 3000) {
+                    playSound('end');
+                    AccessibilityInfo.announceForAccessibility(`Noch dabei? ${current?.name ?? ''}`);
+                }
+            }
+        }
     }, [elapsedMs, durationMs, remainingMs, hasTimer, finished]);
 
     const goToStep = (nextIndex) => {
         const stepStart = Date.now();
         halfwayPlayedRef.current = false;
         endPlayedRef.current = false;
+        nudgesPlayedRef.current = 0;
         activeMsRef.current += elapsedMs;
         setExtraMs(0);
         setElapsedBefore(0);
@@ -310,17 +340,58 @@ const StartedRoutineSession = ({ route, navigation }) => {
         }
     };
 
-    const handleDone = () => goToStep(index + 1);
-    const handleSkip = () => {
-        skippedRef.current += 1;
-        setSkipped((n) => n + 1);
+    // Weiter zum nächsten Schritt. Bis zum letzten Schritt lässt sich das ein
+    // paar Sekunden lang rückgängig machen, falls man sich vertippt hat.
+    const advance = (skip) => {
+        const isFinal = index + 1 >= activities.length;
+        undoRef.current = isFinal ? null : {
+            index,
+            extraMs,
+            elapsedAtTap: elapsedMs,
+            tapAt: Date.now(),
+            wasPaused: isPaused,
+            activeMs: activeMsRef.current,
+            skipped: skippedRef.current,
+        };
+        if (skip) {
+            skippedRef.current += 1;
+            setSkipped((n) => n + 1);
+        }
         goToStep(index + 1);
+        setUndoText(isFinal ? null : `„${current?.name ?? ''}“ ${skip ? 'übersprungen' : 'erledigt'}`);
+    };
+    const handleDone = () => advance(false);
+    const handleSkip = () => advance(true);
+
+    const undo = () => {
+        const snap = undoRef.current;
+        undoRef.current = null;
+        setUndoText(null);
+        if (!snap) return;
+        const t = Date.now();
+        const step = activities[snap.index];
+        const stepMs = (step?.duration ?? 0) * 60 * 1000 + snap.extraMs;
+        // Die Zeit seit dem Vertippen zählt für den Schritt, an dem man ja noch war.
+        const elapsed = snap.elapsedAtTap + (snap.wasPaused ? 0 : t - snap.tapAt);
+        skippedRef.current = snap.skipped;
+        setSkipped(snap.skipped);
+        activeMsRef.current = snap.activeMs;
+        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs / 2;
+        endPlayedRef.current = stepMs > 0 && elapsed >= stepMs;
+        nudgesPlayedRef.current = nudgesDue(stepMs, elapsed);
+        setIndex(snap.index);
+        setExtraMs(snap.extraMs);
+        setElapsedBefore(snap.elapsedAtTap);
+        setRunStartedAt(snap.wasPaused ? null : snap.tapAt);
+        setNow(t);
+        AccessibilityInfo.announceForAccessibility(`Zurück bei ${step?.name ?? ''}`);
     };
 
     // Mehr Zeit für den aktuellen Schritt, ohne den Plan neu anzulegen.
     const addMinute = () => {
         setExtraMs((ms) => ms + 60 * 1000);
         endPlayedRef.current = false;
+        nudgesPlayedRef.current = 0;
         AccessibilityInfo.announceForAccessibility('Eine Minute mehr.');
     };
 
@@ -343,11 +414,22 @@ const StartedRoutineSession = ({ route, navigation }) => {
     useEffect(() => {
         if (loading || !soundsReady || activities.length === 0) return;
         const msLeft = durationMs - elapsedMs;
-        if (finished || isPaused || !hasTimer || !current || msLeft < 1000) {
+        if (finished || isPaused || !hasTimer || !current) {
             clearStepEnds();
             return;
         }
-        rescheduleStepEnds([{ seconds: msLeft / 1000, name: current.name }], endSoundIdRef.current);
+        // Zeitende plus, falls eingeschaltet, erneute Erinnerungen bei Überzeit.
+        const count = nudgeEnabledRef.current ? OVERTIME_NUDGE_COUNT : 0;
+        const due = [];
+        for (let k = 0; k <= count; k++) {
+            const atMs = msLeft + k * OVERTIME_NUDGE_MINUTES * 60 * 1000;
+            if (atMs >= 1000) due.push({ seconds: atMs / 1000, name: current.name, overMinutes: k * OVERTIME_NUDGE_MINUTES });
+        }
+        if (due.length === 0) {
+            clearStepEnds();
+            return;
+        }
+        rescheduleStepEnds(due, endSoundIdRef.current);
         // Neu planen bei Schrittwechsel, Pause/Fortsetzen und "+1 Min."
     }, [loading, soundsReady, activities, index, isPaused, finished, durationMs, hasTimer]);
 
@@ -374,16 +456,20 @@ const StartedRoutineSession = ({ route, navigation }) => {
         const unsubscribe = navigation.addListener('beforeRemove', (e) => {
             if (allowLeaveRef.current || finished || loading || error || activities.length === 0) return;
             e.preventDefault();
+            // Abgehakte Schritte zählen auch, wenn man vorher aufhört.
+            const doneSoFar = Math.max(0, index - skippedRef.current);
             Alert.alert(
                 'Routine beenden?',
-                'Dein Fortschritt in diesem Durchlauf geht verloren.',
+                doneSoFar > 0
+                    ? `Du hast ${doneSoFar} von ${activities.length} Schritten geschafft. Das wird gespeichert und bringt dir ${doneSoFar} ${doneSoFar === 1 ? 'Stern' : 'Sterne'}.`
+                    : 'Du hast noch keinen Schritt abgehakt. Du kannst die Routine jederzeit neu starten.',
                 [
                     { text: 'Weitermachen', style: 'cancel' },
                     {
                         text: 'Beenden',
-                        style: 'destructive',
                         onPress: () => {
                             allowLeaveRef.current = true;
+                            if (doneSoFar > 0) savePartialRun(doneSoFar);
                             clearActiveSession();
                             clearStepEnds();
                             navigation.dispatch(e.data.action);
@@ -393,7 +479,26 @@ const StartedRoutineSession = ({ route, navigation }) => {
             );
         });
         return unsubscribe;
-    }, [navigation, finished, loading, error, activities.length]);
+    }, [navigation, finished, loading, error, activities, index]);
+
+    // Teil-Durchlauf speichern: Läuft im Hintergrund weiter, während der
+    // Bildschirm schon geschlossen wird.
+    const savePartialRun = (doneSoFar) => {
+        const finishedAt = new Date();
+        apiFetch('/api/v1/RoutineRun', {
+            method: 'POST',
+            body: {
+                routineId,
+                startedAt: (sessionStartRef.current ?? finishedAt).toISOString(),
+                finishedAt: finishedAt.toISOString(),
+                plannedSeconds: activities.reduce((sum, a) => sum + a.duration * 60, 0),
+                actualSeconds: Math.round((activeMsRef.current + elapsedMsRef.current) / 1000),
+                stepsTotal: activities.length,
+                stepsDone: doneSoFar,
+                stepsSkipped: skippedRef.current,
+            },
+        }).catch((err) => console.error('Error saving partial run:', err));
+    };
 
     // --- Darstellung ---------------------------------------------------------
     const bg = { backgroundColor: theme.colors.background };
@@ -421,10 +526,11 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     icon="format-list-numbered"
                     title="Noch keine Schritte"
                     message="Füge dieser Routine zuerst Aktivitäten hinzu, dann kannst du sie starten."
+                    actionLabel="Schritte hinzufügen"
+                    onAction={() =>
+                        navigation.replace('Routine', { routineId, routineName, routine, openAdder: true })
+                    }
                 />
-                <Button mode="contained" onPress={() => navigation.goBack()} style={styles.emptyBack} contentStyle={styles.tall}>
-                    Zurück
-                </Button>
             </View>
         );
     }
@@ -656,6 +762,18 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     <ToolButton icon="skip-next" label="Überspringen" onPress={handleSkip} />
                 </View>
             </View>
+            <Snackbar
+                visible={!!undoText}
+                onDismiss={() => {
+                    setUndoText(null);
+                    undoRef.current = null;
+                }}
+                duration={5000}
+                action={{ label: 'Rückgängig', onPress: undo }}
+                wrapperStyle={{ bottom: 150 + insets.bottom }}
+            >
+                {undoText}
+            </Snackbar>
         </View>
     );
 };
@@ -772,9 +890,6 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
         overflow: 'hidden',
-    },
-    emptyBack: {
-        margin: 24,
     },
     finished: {
         paddingHorizontal: 24,

@@ -17,7 +17,8 @@ const RoutineScreen = ({ route, navigation }) => {
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [showActivityAdder, setShowActivityAdder] = useState(false);
+    // Direkt nach dem Anlegen einer Routine geht es gleich mit dem ersten Schritt los.
+    const [showActivityAdder, setShowActivityAdder] = useState(!!route.params?.openAdder);
     const [editingActivity, setEditingActivity] = useState(null);
     const [snackbar, setSnackbar] = useState(null);
     const { theme } = useTheme();

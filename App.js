@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -16,7 +16,7 @@ import TemplatesScreen from './components/TemplatesScreen';
 import HistoryScreen from './components/HistoryScreen';
 import RewardsScreen from './components/RewardsScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addResponseListener, getLastResponse, routineFromResponse } from './lib/notifications';
+import { addResponseListener, getLastResponse, routineFromResponse, isSnoozeResponse, snoozeReminder } from './lib/notifications';
 import { loadActiveSession, sessionRouteParams } from './lib/activeSession';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { registerPushToken } from './utils/pushToken';
@@ -84,6 +84,15 @@ const AppContent = () => {
       const handled = await AsyncStorage.getItem(HANDLED_KEY).catch(() => null);
       if (handled === marker) return false;
       await AsyncStorage.setItem(HANDLED_KEY, marker).catch(() => {});
+    }
+    // "In 10 Min.": neu planen und, falls gerade nichts läuft, die App gleich
+    // wieder schließen. Die Erinnerung soll stören, nicht die App.
+    if (isSnoozeResponse(response)) {
+        await snoozeReminder(response).catch((err) => console.error('Snooze fehlgeschlagen:', err));
+        const session = await loadActiveSession().catch(() => null);
+        if (!session && Platform.OS === 'android') BackHandler.exitApp();
+        // Läuft eine Routine, geht es mit ihr weiter.
+        return !session;
     }
     const routine = routineFromResponse(response);
     if (!routine) return false;

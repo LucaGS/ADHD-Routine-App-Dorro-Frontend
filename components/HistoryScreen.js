@@ -4,7 +4,7 @@ import { Text, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { apiFetch } from '../lib/api';
-import { computeStats, computeAchievements } from '../lib/achievements';
+import { computeStats, computeAchievements, isCompleteRun } from '../lib/achievements';
 import { dayKey, formatClockTime, WEEKDAYS } from '../lib/schedule';
 import { EmptyState, ErrorBanner } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,13 +85,15 @@ const HistoryScreen = () => {
         <View>
             <ErrorBanner message={error} onRetry={load} />
             <View style={styles.tiles}>
-                <StatTile value={`${stats.current}`} label={stats.current === 1 ? 'Tag in Folge' : 'Tage in Folge'} />
+                <StatTile value={`${stats.daysThisWeek}/7`} label="Tage diese Woche" />
                 <StatTile value={`${stats.runsThisWeek}`} label="in 7 Tagen" />
                 <StatTile value={`${stats.stepsDone}`} label="Schritte" />
             </View>
-            {stats.longest > stats.current && (
+            {stats.bestWeek > 0 && (
                 <Text variant="bodyMedium" style={[styles.note, { color: theme.colors.onSurfaceVariant }]}>
-                    Deine längste Serie: {stats.longest} Tage. {stats.current === 0 ? 'Heute ist ein guter Tag für einen neuen Anfang.' : ''}
+                    {stats.daysThisWeek === 0
+                        ? 'Neue Woche, neuer Anfang. Jeder Tag zählt, Pausen sind erlaubt.'
+                        : `Deine beste Woche: ${stats.bestWeek} ${stats.bestWeek === 1 ? 'Tag' : 'Tage'}. Pausentage sind erlaubt.`}
                 </Text>
             )}
 
@@ -166,6 +168,7 @@ const HistoryScreen = () => {
                             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                                 {formatClockTime(new Date(item.finishedAt))} · {item.stepsDone}/{item.stepsTotal} Schritte
                                 {item.stepsSkipped ? ` · ${item.stepsSkipped} übersprungen` : ''}
+                                {isCompleteRun(item) ? '' : ' · vorzeitig beendet'}
                             </Text>
                         </View>
                         <Text
