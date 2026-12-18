@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import { EmptyState, ErrorBanner, formatMinutes } from './ui';
 import { buildActivityImagePath } from '../utils/activityImage';
 import { apiFetch } from '../lib/api';
-import { rescheduleStepEnds, clearStepEnds } from '../lib/notifications';
+import { rescheduleStepEnds, clearStepEnds, ensurePermission } from '../lib/notifications';
 import { loadActiveSession, saveActiveSession, clearActiveSession } from '../lib/activeSession';
 import { loadSoundSettings, loadSound, NO_SOUND, OVERTIME_NUDGE_MINUTES, OVERTIME_NUDGE_COUNT } from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
@@ -212,6 +212,12 @@ const StartedRoutineSession = ({ route, navigation }) => {
     useEffect(() => {
         fetchActivities();
     }, [fetchActivities]);
+
+    // Ohne Erlaubnis gibt es keine Meldung, wenn die Zeit im Hintergrund
+    // abläuft. Fragt nur, wenn noch nicht erlaubt und noch nicht abgelehnt.
+    useEffect(() => {
+        ensurePermission().catch(() => {});
+    }, []);
 
     // --- Ton -----------------------------------------------------------------
     useEffect(() => {
