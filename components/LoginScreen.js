@@ -6,9 +6,11 @@ import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
 import { TextField } from './ui';
+import { fetchWhileWaking } from '../lib/wakeFetch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const LoginScreen = ({ navigation }) => {
+const LoginScreen = ({ navigation, route }) => {
+  const expired = !!route?.params?.expired;
   const { theme } = useTheme();
   // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
   const insets = useSafeAreaInsets();
@@ -16,6 +18,7 @@ const LoginScreen = ({ navigation }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [waking, setWaking] = useState(false);
   const [secureTextEntry, setSecureTextEntry] = useState(true);
   const passwordRef = useRef(null);
 
@@ -26,17 +29,28 @@ const LoginScreen = ({ navigation }) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${BackendUrl}/api/v1/auth/authenticate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
-        }),
-      });
+      // Nach einer Pause muss der Server erst aufwachen, das dauert etwas.
+      const response = await fetchWhileWaking(
+        `${BackendUrl}/api/v1/auth/authenticate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            password,
+          }),
+        },
+        { onWaking: () => setWaking(true) }
+      );
 
       if (response.status === 401 || response.status === 403) {
         setError('E-Mail oder Passwort stimmt nicht. Prüfe beides und versuche es noch einmal.');
+        return;
+      }
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('Retry-After')) || 900;
+        const minutes = Math.max(1, Math.ceil(seconds / 60));
+        setError(`Zu viele Fehlversuche. Bitte warte ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} und versuche es dann erneut.`);
         return;
       }
       if (!response.ok) {
@@ -57,6 +71,7 @@ const LoginScreen = ({ navigation }) => {
       setError('Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es erneut.');
     } finally {
       setLoading(false);
+      setWaking(false);
     }
   };
 
@@ -67,7 +82,9 @@ const LoginScreen = ({ navigation }) => {
     >
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <Text variant="bodyLarge" style={[styles.intro, { color: theme.colors.onSurfaceVariant }]}>
-          Schön, dass du wieder da bist.
+          {expired
+            ? 'Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.'
+            : 'Schön, dass du wieder da bist.'}
         </Text>
 
         <TextField
@@ -109,6 +126,11 @@ const LoginScreen = ({ navigation }) => {
         <HelperText type="error" visible={!!error} accessibilityLiveRegion="polite">
           {error}
         </HelperText>
+        {waking && (
+          <HelperText type="info" visible accessibilityLiveRegion="polite">
+            Der Server wird gerade gestartet. Das dauert nach einer Pause bis zu einer Minute.
+          </HelperText>
+        )}
 
         <Button
           mode="contained"

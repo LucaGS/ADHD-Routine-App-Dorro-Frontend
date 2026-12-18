@@ -16,7 +16,7 @@ export const validateActivity = (name, duration) => {
     return null;
 };
 
-const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCount }) => {
+const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) => {
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [duration, setDuration] = useState('5');
@@ -28,7 +28,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
     // ungesteuert, deshalb werden sie über einen neuen key geleert.
     const [formKey, setFormKey] = useState(0);
     const [addedCount, setAddedCount] = useState(0);
-    const startCount = useRef(currentActivityCount);
+    const startPosition = useRef(nextPosition ?? 1);
 
     const handleSubmit = async (keepOpen = false) => {
         // "Fertig" mit leerem Feld nach schon angelegten Schritten: einfach schließen.
@@ -57,7 +57,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                     name: name.trim(),
                     description: description.trim(),
                     duration: parseInt(duration, 10),
-                    position: startCount.current + addedCount + 1,
+                    position: startPosition.current + addedCount,
                     imgName: photo?.name ?? '',
                     icon
                 })

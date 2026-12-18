@@ -3,7 +3,7 @@ import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import { getToken } from './auth/tokenStorage';
+import { getToken, refreshToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, ActivityIndicator } from 'react-native-paper';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
@@ -38,6 +38,10 @@ const AppContent = () => {
         setInitialRoute(token ? 'Main' : 'Welcome');
         // Push-Token im Hintergrund registrieren, ohne den Start zu blockieren.
         if (token) registerPushToken(token);
+        // Login verlängern, damit man nicht nach Ablauf des Tokens plötzlich
+        // vor einer Fehlermeldung steht. Ist es ungültig, schickt die
+        // Startseite zur Anmeldung.
+        if (token) refreshToken();
       })
       .catch(() => setInitialRoute('Welcome'))
       .finally(() => setLoading(false));

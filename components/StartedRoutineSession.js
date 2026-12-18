@@ -140,6 +140,11 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     'Content-Type': 'application/json'
                 }
             });
+            if (response.status === 404) {
+                // z. B. Tipp auf eine alte Erinnerung einer gelöschten Routine
+                setError('Diese Routine gibt es nicht mehr.');
+                return;
+            }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
             const mapped = (Array.isArray(data) ? data : [])
