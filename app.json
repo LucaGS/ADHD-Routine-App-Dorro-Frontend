@@ -71,7 +71,14 @@
             "./assets/sounds/pling.wav",
             "./assets/sounds/erfolg.wav",
             "./assets/sounds/windspiel.wav",
-            "./assets/sounds/wecker.wav"
+            "./assets/sounds/wecker.wav",
+            "./assets/sounds/klangschale.wav",
+            "./assets/sounds/kalimba.wav",
+            "./assets/sounds/tropfen.wav",
+            "./assets/sounds/harfe.wav",
+            "./assets/sounds/vibraphon.wav",
+            "./assets/sounds/roehrenglocke.wav",
+            "./assets/sounds/echo.wav"
           ]
         }
       ],

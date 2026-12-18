@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { List, Button, SegmentedButtons, Text, IconButton, Switch } from 'react-native-paper';
+import { List, Button, SegmentedButtons, Text, Switch } from 'react-native-paper';
 import { logout } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
 import {
-    SOUND_OPTIONS, NO_SOUND, END_SOUND_KEY, HALFWAY_SOUND_KEY,
-    loadSoundSettings, saveSoundSetting, soundLabel, playPreview, stopPreview, saveOvertimeNudge,
+    END_SOUND_KEY, HALFWAY_SOUND_KEY,
+    loadSoundSettings, saveSoundSetting, stopPreview, saveOvertimeNudge,
 } from '../lib/sounds';
 import appConfig from '../app.json';
 import { apiFetch, getToken } from '../lib/api';
 import { registerPushToken } from '../utils/pushToken';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import SoundPicker from './SoundPicker';
 
 const Section = ({ title, children, footer }) => {
     const { theme } = useTheme();
@@ -28,75 +29,6 @@ const Section = ({ title, children, footer }) => {
                 </Text>
             )}
         </View>
-    );
-};
-
-const preview = async (id) => {
-    const ok = await playPreview(id);
-    if (!ok) Alert.alert('Ton nicht abspielbar', 'Der Ton konnte auf diesem Gerät nicht abgespielt werden.');
-};
-
-// Aufklappbare Tonauswahl: Tippen auf einen Ton wählt ihn und spielt ihn
-// einmal vor, der Play-Knopf hört nur vor.
-const SoundPicker = ({ title, icon, value, onChange, open, onToggle }) => {
-    const { theme } = useTheme();
-    return (
-        <>
-            <List.Item
-                title={title}
-                description={soundLabel(value)}
-                titleStyle={{ color: theme.colors.onSurface }}
-                descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
-                left={(props) => <List.Icon {...props} icon={icon} />}
-                right={(props) => <List.Icon {...props} icon={open ? 'chevron-up' : 'chevron-down'} />}
-                onPress={onToggle}
-                accessibilityState={{ expanded: open }}
-                accessibilityHint="Ton auswählen"
-            />
-            {open && (
-                <View accessibilityRole="radiogroup" style={styles.soundList}>
-                    {SOUND_OPTIONS.map((option) => {
-                        const selected = option.id === value;
-                        const silent = option.id === NO_SOUND;
-                        return (
-                            <List.Item
-                                key={option.id}
-                                title={option.label}
-                                titleStyle={{
-                                    color: selected ? theme.colors.primary : theme.colors.onSurface,
-                                    fontWeight: selected ? '600' : '400',
-                                }}
-                                style={styles.soundOption}
-                                left={(props) => (
-                                    <List.Icon
-                                        {...props}
-                                        color={selected ? theme.colors.primary : theme.colors.onSurfaceVariant}
-                                        icon={selected ? 'radiobox-marked' : 'radiobox-blank'}
-                                    />
-                                )}
-                                right={() =>
-                                    silent ? null : (
-                                        <IconButton
-                                            icon="play-circle-outline"
-                                            accessibilityLabel={`${option.label} vorhören`}
-                                            onPress={() => preview(option.id)}
-                                            style={styles.previewButton}
-                                        />
-                                    )
-                                }
-                                onPress={() => {
-                                    onChange(option.id);
-                                    if (silent) stopPreview();
-                                    else preview(option.id);
-                                }}
-                                accessibilityRole="radio"
-                                accessibilityState={{ selected }}
-                            />
-                        );
-                    })}
-                </View>
-            )}
-        </>
     );
 };
 
@@ -183,7 +115,7 @@ const SettingsScreen = ({ navigation }) => {
 
             <Section
                 title="Töne während einer Routine"
-                footer="Der Ton bei „Zeit ist um“ kommt auch, wenn die App im Hintergrund ist oder das Display aus ist."
+                footer="Standard für alle Aktivitäten. Zeitpunkt des Halbzeit-Tons (Standard 75 %) und eigene Töne stellst du pro Aktivität ein. Der Ton bei „Zeit ist um“ kommt auch, wenn die App im Hintergrund ist."
             >
                 <SoundPicker
                     title="Wenn die Zeit um ist"
@@ -195,7 +127,7 @@ const SettingsScreen = ({ navigation }) => {
                 />
                 <View style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]} />
                 <SoundPicker
-                    title="Zur Halbzeit"
+                    title="Halbzeit-Ton"
                     icon="timer-sand"
                     value={sounds.halfway}
                     onChange={(id) => chooseSound('halfway', id)}
@@ -299,16 +231,6 @@ const styles = StyleSheet.create({
     divider: {
         height: StyleSheet.hairlineWidth,
         marginLeft: 16,
-    },
-    soundList: {
-        paddingBottom: 4,
-    },
-    soundOption: {
-        paddingLeft: 24,
-        paddingVertical: 2,
-    },
-    previewButton: {
-        margin: 0,
     },
     logoutButton: {
         marginTop: 8,
