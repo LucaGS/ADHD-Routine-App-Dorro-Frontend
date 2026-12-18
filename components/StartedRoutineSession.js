@@ -11,7 +11,9 @@ import { buildActivityImagePath } from '../utils/activityImage';
 import { apiFetch } from '../lib/api';
 import { rescheduleStepEnds, clearStepEnds } from '../lib/notifications';
 import { loadActiveSession, saveActiveSession, clearActiveSession } from '../lib/activeSession';
-import { loadSoundSettings, loadSound, NO_SOUND, OVERTIME_NUDGE_MINUTES, OVERTIME_NUDGE_COUNT } from '../lib/sounds';
+import {
+    loadSoundSettings, loadSound, NO_SOUND, OVERTIME_NUDGE_MINUTES, OVERTIME_NUDGE_COUNT, cueFraction, resolveSoundId,
+} from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
 import { useRoutineMusic } from '../lib/useRoutineMusic';
 
@@ -164,9 +166,10 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const [now, setNow] = useState(Date.now());
     const isPaused = runStartedAt === null;
 
-    // Töne für Halbzeit und Zeitende, in den Einstellungen wählbar.
-    const soundsRef = useRef({ halfway: null, end: null });
-    const endSoundIdRef = useRef(NO_SOUND);
+    // Töne für Halbzeit und Zeitende: Einstellung, pro Aktivität änderbar.
+    // Geladene Töne nach ID, damit jeder Schritt seinen eigenen nutzen kann.
+    const soundCacheRef = useRef(new Map());
+    const soundSettingsRef = useRef({ halfway: NO_SOUND, end: NO_SOUND });
     const halfwayPlayedRef = useRef(false);
     const endPlayedRef = useRef(false);
     const allowLeaveRef = useRef(false);
@@ -226,6 +229,9 @@ const StartedRoutineSession = ({ route, navigation }) => {
                     icon: activity.icon,
                     spotifyUri: activity.spotifyUri ?? null,
                     spotifyTitle: activity.spotifyTitle ?? null,
+                    cuePercent: activity.cuePercent ?? null,
+                    cueSound: activity.cueSound ?? null,
+                    endSound: activity.endSound ?? null,
                 }))
                 .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
             setActivities(mapped);
@@ -267,7 +273,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         sessionStartRef.current = saved.sessionStart ? new Date(saved.sessionStart) : new Date();
         activeMsRef.current = saved.activeMs ?? 0;
         // Ton für Halbzeit nicht nachholen, wenn sie schon vorbei ist.
-        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs / 2;
+        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs * cueFraction(step);
         endPlayedRef.current = stepMs > 0 && elapsed >= stepMs;
         nudgesPlayedRef.current = nudgesDue(stepMs, elapsed);
         setError(null);
@@ -280,37 +286,61 @@ const StartedRoutineSession = ({ route, navigation }) => {
     // --- Ton -----------------------------------------------------------------
     useEffect(() => {
         let cancelled = false;
-        const loaded = [];
         (async () => {
             try {
                 const settings = await loadSoundSettings();
-                endSoundIdRef.current = settings.end;
+                soundSettingsRef.current = { halfway: settings.halfway, end: settings.end };
                 nudgeEnabledRef.current = settings.nudge !== false;
-                for (const moment of ['halfway', 'end']) {
-                    if (cancelled) return;
-                    const sound = await loadSound(settings[moment]);
-                    if (!sound) continue;
-                    if (cancelled) {
-                        sound.unloadAsync().catch(() => {});
-                        return;
-                    }
-                    loaded.push(sound);
-                    soundsRef.current[moment] = sound;
-                }
             } catch (err) {
-                console.error('Error loading sound:', err);
+                console.error('Error loading sound settings:', err);
             }
             if (!cancelled) setSoundsReady(true);
         })();
+        const cache = soundCacheRef.current;
         return () => {
             cancelled = true;
-            loaded.forEach((sound) => sound.unloadAsync().catch(() => {}));
-            soundsRef.current = { halfway: null, end: null };
+            cache.forEach((sound) => sound?.unloadAsync().catch(() => {}));
+            cache.clear();
+            // Töne, die erst nach dem Verlassen fertig laden, gleich wieder freigeben.
+            soundCacheRef.current = new Map();
         };
     }, []);
 
+    // Welcher Ton gilt für diesen Schritt? Eigene Wahl, sonst die Einstellung.
+    const stepSoundId = (step, moment) =>
+        resolveSoundId(moment === 'halfway' ? step?.cueSound : step?.endSound, soundSettingsRef.current[moment]);
+
+    // Alle Töne laden, die in dieser Routine vorkommen.
+    useEffect(() => {
+        if (!soundsReady || activities.length === 0) return;
+        const cache = soundCacheRef.current;
+        const ids = new Set();
+        for (const step of activities) {
+            ids.add(stepSoundId(step, 'halfway'));
+            ids.add(stepSoundId(step, 'end'));
+        }
+        (async () => {
+            for (const id of ids) {
+                if (id === NO_SOUND || cache.has(id)) continue;
+                cache.set(id, null);
+                try {
+                    const sound = await loadSound(id);
+                    if (soundCacheRef.current !== cache) {
+                        sound?.unloadAsync().catch(() => {});
+                        return;
+                    }
+                    cache.set(id, sound);
+                } catch (err) {
+                    cache.delete(id);
+                    console.error('Error loading sound:', err);
+                }
+            }
+        })();
+    }, [soundsReady, activities]);
+
     const playSound = (moment) => {
-        soundsRef.current[moment]?.replayAsync().catch((err) => console.error('Error playing sound:', err));
+        const id = stepSoundId(activities[index], moment);
+        soundCacheRef.current.get(id)?.replayAsync().catch((err) => console.error('Error playing sound:', err));
     };
 
     // --- Uhr -----------------------------------------------------------------
@@ -344,10 +374,11 @@ const StartedRoutineSession = ({ route, navigation }) => {
 
     useEffect(() => {
         if (!hasTimer || finished) return;
-        if (!halfwayPlayedRef.current && elapsedMs >= durationMs / 2 && remainingMs > 0) {
+        const cueMs = durationMs * cueFraction(current);
+        if (!halfwayPlayedRef.current && elapsedMs >= cueMs && remainingMs > 0) {
             halfwayPlayedRef.current = true;
             // Nach Rückkehr aus dem Hintergrund keinen verspäteten Ton.
-            if (elapsedMs - durationMs / 2 < 3000) playSound('halfway');
+            if (elapsedMs - cueMs < 3000) playSound('halfway');
         }
         if (!endPlayedRef.current && remainingMs <= 0) {
             // Zeit um: Ton, dann läuft die Uhr als Überzeit weiter. Weiter geht
@@ -454,7 +485,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
         skippedRef.current = snap.skipped;
         setSkipped(snap.skipped);
         activeMsRef.current = snap.activeMs;
-        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs / 2;
+        halfwayPlayedRef.current = stepMs > 0 && elapsed >= stepMs * cueFraction(step);
         endPlayedRef.current = stepMs > 0 && elapsed >= stepMs;
         nudgesPlayedRef.current = nudgesDue(stepMs, elapsed);
         setIndex(snap.index);
@@ -507,7 +538,7 @@ const StartedRoutineSession = ({ route, navigation }) => {
             clearStepEnds();
             return;
         }
-        rescheduleStepEnds(due, endSoundIdRef.current);
+        rescheduleStepEnds(due, stepSoundId(current, 'end'));
         // Neu planen bei Schrittwechsel, Pause/Fortsetzen und "+1 Min."
     }, [loading, soundsReady, activities, index, isPaused, finished, durationMs, hasTimer]);
 

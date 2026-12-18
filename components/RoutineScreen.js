@@ -60,6 +60,9 @@ const RoutineScreen = ({ route, navigation }) => {
                             activity_icon: activity.icon,
                             spotifyUri: activity.spotifyUri ?? null,
                             spotifyTitle: activity.spotifyTitle ?? null,
+                            cuePercent: activity.cuePercent ?? null,
+                            cueSound: activity.cueSound ?? null,
+                            endSound: activity.endSound ?? null,
                         });
                     })
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));

@@ -9,6 +9,8 @@ import { validateActivity } from './ActivityAdder';
 import ActivityPhotoField from './ActivityPhotoField';
 import SpotifyPicker from './SpotifyPicker';
 import { buildActivityImagePath } from '../utils/activityImage';
+import ActivityCueField from './ActivityCueField';
+import { DEFAULT_CUE_PERCENT } from '../lib/sounds';
 
 const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest }) => {
     const [name, setName] = useState(activity?.activity_name ?? '');
@@ -21,6 +23,12 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
     const [music, setMusic] = useState(
         activity?.spotifyUri ? { uri: activity.spotifyUri, title: activity.spotifyTitle || 'Spotify' } : null
     );
+    // Halbzeit-Ton: Zeitpunkt und Töne nur für diese Aktivität (null = Standard).
+    const [cue, setCue] = useState({
+        cuePercent: activity?.cuePercent ?? null,
+        cueSound: activity?.cueSound ?? null,
+        endSound: activity?.endSound ?? null,
+    });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -44,7 +52,11 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 imgName: photo?.name ?? '',
                 icon,
                 spotifyUri: music?.uri ?? '',
-                spotifyTitle: music?.title ?? ''
+                spotifyTitle: music?.title ?? '',
+                cuePercent: cue.cuePercent ?? DEFAULT_CUE_PERCENT,
+                // Leer = wieder die Einstellung der App verwenden.
+                cueSound: cue.cueSound ?? '',
+                endSound: cue.endSound ?? '',
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -70,7 +82,10 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 localImageUri: buildActivityImagePath(payload.imgName || null),
                 activity_icon: icon || null,
                 spotifyUri: music?.uri ?? null,
-                spotifyTitle: music?.title ?? null
+                spotifyTitle: music?.title ?? null,
+                cuePercent: payload.cuePercent,
+                cueSound: cue.cueSound,
+                endSound: cue.endSound,
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -123,6 +138,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 label="Eigene Musik für diesen Schritt (optional)"
                 hint="Ersetzt bei diesem Schritt die Musik der Routine."
             />
+            <ActivityCueField durationMinutes={parseInt(duration, 10) || 0} value={cue} onChange={setCue} />
         </FormDialog>
     );
 };
