@@ -108,7 +108,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             />
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
-            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" />
+            <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" suggestFor={name} />
         </FormDialog>
     );
 };
