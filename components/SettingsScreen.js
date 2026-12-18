@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { List, Button, SegmentedButtons, Text, Switch } from 'react-native-paper';
 import { logout } from '../auth/tokenStorage';
 import { useTheme } from '../context/ThemeContext';
@@ -171,6 +171,23 @@ const SettingsScreen = ({ navigation }) => {
                     disabled={sendingTest}
                 />
             </Section>
+
+            {Platform.OS === 'android' && (
+                <Section
+                    title="Im Hintergrund"
+                    footer="Manche Handys (z. B. Samsung) halten Apps im Hintergrund an, um Akku zu sparen. Dann kommt „Zeit ist um“ zu spät. Stell unter „Akku“ für Dorroo „Nicht eingeschränkt“ ein und lass Benachrichtigungen an."
+                >
+                    <List.Item
+                        title="App-Einstellungen öffnen"
+                        description="Akku und Benachrichtigungen für Dorroo"
+                        titleStyle={{ color: theme.colors.onSurface }}
+                        descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+                        left={(props) => <List.Icon {...props} icon="battery-outline" />}
+                        right={(props) => <List.Icon {...props} icon="open-in-new" />}
+                        onPress={() => Linking.openSettings().catch(() => {})}
+                    />
+                </Section>
+            )}
 
             <Section title="Info">
                 <List.Item
