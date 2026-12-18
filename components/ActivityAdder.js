@@ -4,6 +4,7 @@ import { getToken } from '../auth/tokenStorage';
 import { BackendUrl } from '../constants';
 import { FormDialog, DurationPicker, TextField } from './ui';
 import ActivityPhotoField from './ActivityPhotoField';
+import SpotifyPicker from './SpotifyPicker';
 import { IconPicker } from './pickers';
 import { ACTIVITY_ICONS } from '../lib/appearance';
 
@@ -22,6 +23,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) =>
     const [duration, setDuration] = useState('5');
     const [photo, setPhoto] = useState(null);
     const [icon, setIcon] = useState('');
+    const [music, setMusic] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     // Mit "Speichern & nächste" bleibt der Dialog offen. Die Felder sind
@@ -59,7 +61,9 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) =>
                     duration: parseInt(duration, 10),
                     position: startPosition.current + addedCount,
                     imgName: photo?.name ?? '',
-                    icon
+                    icon,
+                    spotifyUri: music?.uri ?? '',
+                    spotifyTitle: music?.title ?? ''
                 })
             });
 
@@ -74,6 +78,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) =>
                 setName('');
                 setDescription('');
                 setPhoto(null);
+                setMusic(null);
                 setFormKey((k) => k + 1);
             } else {
                 onClose();
@@ -128,6 +133,12 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) =>
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
             <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" suggestFor={name} />
+            <SpotifyPicker
+                value={music}
+                onChange={setMusic}
+                label="Eigene Musik für diesen Schritt (optional)"
+                hint="Ersetzt bei diesem Schritt die Musik der Routine."
+            />
         </FormDialog>
     );
 };

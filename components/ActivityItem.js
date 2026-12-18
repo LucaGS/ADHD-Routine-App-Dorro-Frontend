@@ -71,6 +71,14 @@ const ActivityItem = ({ item, drag, isActive, index, onEdit, onDelete }) => {
                             {item.activity_description}
                         </Text>
                     )}
+                    {!!item.spotifyUri && (
+                        <View style={styles.music} accessible accessibilityLabel={`Musik: ${item.spotifyTitle ?? 'Spotify'}`}>
+                            <Icon source="spotify" size={14} color="#1DB954" />
+                            <Text variant="bodySmall" numberOfLines={1} style={[styles.musicText, { color: theme.colors.onSurfaceVariant }]}>
+                                {item.spotifyTitle ?? 'Spotify'}
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
                 <Text variant="labelLarge" style={[styles.duration, { color: theme.colors.onSurfaceVariant }]}>
@@ -105,6 +113,15 @@ const ActivityItem = ({ item, drag, isActive, index, onEdit, onDelete }) => {
 };
 
 const styles = StyleSheet.create({
+    music: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        marginTop: 2,
+    },
+    musicText: {
+        flexShrink: 1,
+    },
     stepIcon: {
         fontSize: 18,
     },

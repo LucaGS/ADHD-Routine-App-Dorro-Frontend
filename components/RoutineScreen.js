@@ -58,6 +58,8 @@ const RoutineScreen = ({ route, navigation }) => {
                             imageName,
                             localImageUri: buildActivityImagePath(imageName),
                             activity_icon: activity.icon,
+                            spotifyUri: activity.spotifyUri ?? null,
+                            spotifyTitle: activity.spotifyTitle ?? null,
                             cuePercent: activity.cuePercent ?? null,
                             cueSound: activity.cueSound ?? null,
                             endSound: activity.endSound ?? null,

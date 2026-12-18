@@ -7,6 +7,7 @@ import { IconPicker } from './pickers';
 import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
 import ActivityPhotoField from './ActivityPhotoField';
+import SpotifyPicker from './SpotifyPicker';
 import { buildActivityImagePath } from '../utils/activityImage';
 import ActivityCueField from './ActivityCueField';
 import { DEFAULT_CUE_PERCENT } from '../lib/sounds';
@@ -19,6 +20,9 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
         activity?.imageName ? { name: activity.imageName, uri: buildActivityImagePath(activity.imageName) } : null
     );
     const [icon, setIcon] = useState(activity?.activity_icon ?? '');
+    const [music, setMusic] = useState(
+        activity?.spotifyUri ? { uri: activity.spotifyUri, title: activity.spotifyTitle || 'Spotify' } : null
+    );
     // Halbzeit-Ton: Zeitpunkt und Töne nur für diese Aktivität (null = Standard).
     const [cue, setCue] = useState({
         cuePercent: activity?.cuePercent ?? null,
@@ -47,6 +51,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 position: activity.position ?? 1,
                 imgName: photo?.name ?? '',
                 icon,
+                spotifyUri: music?.uri ?? '',
+                spotifyTitle: music?.title ?? '',
                 cuePercent: cue.cuePercent ?? DEFAULT_CUE_PERCENT,
                 // Leer = wieder die Einstellung der App verwenden.
                 cueSound: cue.cueSound ?? '',
@@ -75,6 +81,8 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 imageName: payload.imgName || null,
                 localImageUri: buildActivityImagePath(payload.imgName || null),
                 activity_icon: icon || null,
+                spotifyUri: music?.uri ?? null,
+                spotifyTitle: music?.title ?? null,
                 cuePercent: payload.cuePercent,
                 cueSound: cue.cueSound,
                 endSound: cue.endSound,
@@ -124,6 +132,12 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
             <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" suggestFor={name} />
+            <SpotifyPicker
+                value={music}
+                onChange={setMusic}
+                label="Eigene Musik für diesen Schritt (optional)"
+                hint="Ersetzt bei diesem Schritt die Musik der Routine."
+            />
             <ActivityCueField durationMinutes={parseInt(duration, 10) || 0} value={cue} onChange={setCue} />
         </FormDialog>
     );

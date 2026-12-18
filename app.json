@@ -47,7 +47,8 @@
     "extra": {
       "eas": {
         "projectId": "e44eda80-a528-444d-a16c-ebefd42492d6"
-      }
+      },
+      "spotifyClientId": ""
     },
     "owner": "lucags",
     "plugins": [
@@ -92,7 +93,8 @@
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-web-browser"
     ]
   }
 }

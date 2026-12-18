@@ -29,6 +29,8 @@ const RoutineEditor = ({ routine, onClose, onRoutineUpdated, onDeleteRequest }) 
                     color: payload.color || null,
                     icon: payload.icon || null,
                     scheduleTime: payload.scheduleTime || null,
+                    spotifyUri: payload.spotifyUri || null,
+                    spotifyTitle: payload.spotifyUri ? payload.spotifyTitle : null,
                 },
                 { reminderDenied }
             );

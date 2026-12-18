@@ -11,6 +11,8 @@ import appConfig from '../app.json';
 import { apiFetch, getToken } from '../lib/api';
 import { registerPushToken } from '../utils/pushToken';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSpotifyConnected } from './SpotifyPicker';
+import { connectSpotify, disconnectSpotify, isSpotifyConfigured } from '../lib/spotify';
 import SoundPicker from './SoundPicker';
 
 const Section = ({ title, children, footer }) => {
@@ -39,6 +41,23 @@ const SettingsScreen = ({ navigation }) => {
     const [sounds, setSounds] = useState({ end: 'klassik', halfway: 'klassik', nudge: true });
     const [openPicker, setOpenPicker] = useState(null); // 'end' | 'halfway' | null
     const [sendingTest, setSendingTest] = useState(false);
+    const spotifyConnected = useSpotifyConnected();
+
+    const toggleSpotify = async () => {
+        if (spotifyConnected) {
+            Alert.alert('Spotify trennen?', 'Musik in Routinen startet dann nicht mehr automatisch.', [
+                { text: 'Abbrechen', style: 'cancel' },
+                { text: 'Trennen', style: 'destructive', onPress: () => disconnectSpotify() },
+            ]);
+            return;
+        }
+        try {
+            await connectSpotify();
+        } catch (error) {
+            console.error('Spotify-Anmeldung fehlgeschlagen:', error);
+            Alert.alert('Nicht verbunden', 'Die Anmeldung bei Spotify hat nicht geklappt. Bitte versuche es erneut.');
+        }
+    };
 
     useEffect(() => {
         loadSoundSettings().then(setSounds);
@@ -158,6 +177,22 @@ const SettingsScreen = ({ navigation }) => {
                     }}
                 />
             </Section>
+
+            {isSpotifyConfigured() && (
+                <Section
+                    title="Musik"
+                    footer="Mit Spotify Premium startet Dorroo die Musik deiner Routinen und Schritte automatisch und pausiert sie mit dem Timer. Die Spotify-App muss auf dem Handy installiert sein."
+                >
+                    <List.Item
+                        title={spotifyConnected ? 'Spotify verbunden' : 'Mit Spotify verbinden'}
+                        description={spotifyConnected ? 'Tippen zum Trennen' : 'Für automatische Musik in Routinen'}
+                        titleStyle={{ color: theme.colors.onSurface }}
+                        descriptionStyle={{ color: theme.colors.onSurfaceVariant }}
+                        left={(props) => <List.Icon {...props} icon="spotify" color={spotifyConnected ? '#1DB954' : props.color} />}
+                        onPress={toggleSpotify}
+                    />
+                </Section>
+            )}
 
             <Section
                 title="Benachrichtigungen"

@@ -5,6 +5,7 @@ import { TextField } from './ui';
 import { ColorPicker, IconPicker, ScheduleEditor, validateSchedule } from './pickers';
 import { ROUTINE_ICONS } from '../lib/appearance';
 import { ensurePermission } from '../lib/notifications';
+import SpotifyPicker from './SpotifyPicker';
 
 // Gemeinsamer Zustand für "Neue Routine" und "Routine bearbeiten".
 export const useRoutineForm = (routine) => {
@@ -16,6 +17,7 @@ export const useRoutineForm = (routine) => {
         scheduleDays: routine?.scheduleDays ?? 0,
         scheduleTime: routine?.scheduleTime ?? '',
         reminderEnabled: !!routine?.reminderEnabled,
+        music: routine?.spotifyUri ? { uri: routine.spotifyUri, title: routine.spotifyTitle || 'Spotify' } : null,
     });
     const set = (patch) => setValues((v) => ({ ...v, ...patch }));
 
@@ -35,6 +37,9 @@ export const useRoutineForm = (routine) => {
             scheduleDays: values.scheduleDays,
             scheduleTime: scheduled ? values.scheduleTime || '' : '',
             reminderEnabled: scheduled && !!values.scheduleTime && values.reminderEnabled,
+            // Leer entfernt die Musik.
+            spotifyUri: values.music?.uri ?? '',
+            spotifyTitle: values.music?.title ?? '',
         };
     };
 
@@ -82,9 +87,9 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange, 
                     mode="text"
                     onPress={() => setShowMore(true)}
                     style={styles.more}
-                    accessibilityLabel="Mehr Optionen zeigen: Beschreibung, Farbe und Zeitplan"
+                    accessibilityLabel="Mehr Optionen zeigen: Beschreibung, Farbe, Zeitplan und Musik"
                 >
-                    Mehr Optionen (Zeitplan, Farbe …)
+                    Mehr Optionen (Zeitplan, Musik …)
                 </Button>
             )}
             {showMore && (
@@ -112,6 +117,11 @@ export const RoutineFormFields = ({ form, onSubmitEditing, autoFocus, onChange, 
                         ...(reminder !== undefined && { reminderEnabled: reminder }),
                     })
                 }
+            />
+            <SpotifyPicker
+                value={values.music}
+                onChange={(music) => update({ music })}
+                hint="Läuft automatisch, sobald du die Routine startest."
             />
             </>
             )}

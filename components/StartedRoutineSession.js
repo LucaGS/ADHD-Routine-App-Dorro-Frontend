@@ -15,6 +15,7 @@ import {
     loadSoundSettings, loadSound, NO_SOUND, OVERTIME_NUDGE_MINUTES, OVERTIME_NUDGE_COUNT, cueFraction, resolveSoundId,
 } from '../lib/sounds';
 import { formatClockTime, isScheduledOn, parseTime } from '../lib/schedule';
+import { useRoutineMusic } from '../lib/useRoutineMusic';
 
 const formatClock = (totalSeconds) => {
     const s = Math.max(0, Math.round(totalSeconds));
@@ -65,6 +66,67 @@ const ToolButton = ({ icon, label, onPress, accessibilityLabel }) => {
                 {label}
             </Text>
         </Pressable>
+    );
+};
+
+// Zeile mit der laufenden Spotify-Musik. Tippen hilft weiter, wenn sie nicht
+// startet (verbinden, Spotify öffnen, erneut versuchen); rechts stumm schalten.
+const MUSIC_TEXT = {
+    starting: 'Musik startet …',
+    'no-device': 'Tippen, um Spotify zu öffnen',
+    premium: 'Automatisch abspielen braucht Spotify Premium',
+    error: 'Musik startet nicht · Tippen für neuen Versuch',
+    muted: 'Musik aus',
+};
+const MusicBar = ({ music }) => {
+    const { theme } = useTheme();
+    const notConnected = music.connected === false;
+    const info = notConnected ? 'Tippen, um Spotify zu verbinden' : MUSIC_TEXT[music.status];
+    const onPress = notConnected
+        ? music.connect
+        : music.status === 'no-device' || music.status === 'premium'
+            ? music.openSpotify
+            : music.status === 'error'
+                ? music.retry
+                : music.status === 'muted'
+                    ? music.toggleMute
+                    : undefined;
+    const problem = notConnected || ['no-device', 'premium', 'error'].includes(music.status);
+    return (
+        <View style={styles.musicRow}>
+            <Pressable
+                onPress={onPress}
+                disabled={!onPress}
+                accessibilityRole={onPress ? 'button' : undefined}
+                accessibilityLabel={`Musik: ${music.title}${info ? `. ${info}` : ''}`}
+                style={styles.musicInfo}
+            >
+                <Icon source="spotify" size={18} color={problem ? theme.colors.onSurfaceVariant : '#1DB954'} />
+                <Text
+                    variant="labelLarge"
+                    numberOfLines={1}
+                    style={[styles.flexShrink, { color: problem ? theme.colors.tertiary : theme.colors.onSurfaceVariant }]}
+                    maxFontSizeMultiplier={1.3}
+                >
+                    {info ?? music.title}
+                </Text>
+            </Pressable>
+            {!notConnected && (
+                <Pressable
+                    onPress={music.toggleMute}
+                    accessibilityRole="button"
+                    accessibilityLabel={music.muted ? 'Musik einschalten' : 'Musik ausschalten'}
+                    hitSlop={12}
+                    style={styles.musicToggle}
+                >
+                    <Icon
+                        source={music.muted ? 'volume-off' : 'volume-high'}
+                        size={20}
+                        color={theme.colors.onSurfaceVariant}
+                    />
+                </Pressable>
+            )}
+        </View>
     );
 };
 
@@ -165,6 +227,8 @@ const StartedRoutineSession = ({ route, navigation }) => {
                         activity.imageName ?? activity.imgName ?? activity.image_file_name ?? activity.image ?? null
                     ),
                     icon: activity.icon,
+                    spotifyUri: activity.spotifyUri ?? null,
+                    spotifyTitle: activity.spotifyTitle ?? null,
                     cuePercent: activity.cuePercent ?? null,
                     cueSound: activity.cueSound ?? null,
                     endSound: activity.endSound ?? null,
@@ -303,6 +367,16 @@ const StartedRoutineSession = ({ route, navigation }) => {
     const progress = hasTimer ? Math.min(1, elapsedMs / durationMs) : 0;
     const elapsedMsRef = useRef(0);
     elapsedMsRef.current = elapsedMs;
+
+    // Spotify-Musik der Routine bzw. des Schritts
+    const music = useRoutineMusic({
+        routineId,
+        routine,
+        step: current,
+        isPaused,
+        finished,
+        active: !loading && !error && activities.length > 0,
+    });
 
     useEffect(() => {
         if (!hasTimer || finished) return;
@@ -692,6 +766,8 @@ const StartedRoutineSession = ({ route, navigation }) => {
                 <Text variant="labelLarge" style={{ color: paceColor }}>{paceText}</Text>
             </View>
 
+            {music.hasMusic && <MusicBar music={music} />}
+
             <ScrollView style={styles.flex} contentContainerStyle={styles.body}>
                 <Text variant="labelLarge" style={[styles.eyebrow, { color: theme.colors.primary }]}>
                     {current.icon ? `${current.icon}  ` : ''}Schritt {index + 1} von {activities.length}
@@ -820,6 +896,27 @@ const StartedRoutineSession = ({ route, navigation }) => {
 };
 
 const styles = StyleSheet.create({
+    musicRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        marginTop: 2,
+    },
+    musicInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flexShrink: 1,
+        minHeight: 32,
+    },
+    musicToggle: {
+        padding: 4,
+    },
+    flexShrink: {
+        flexShrink: 1,
+    },
     flex: {
         flex: 1,
     },
