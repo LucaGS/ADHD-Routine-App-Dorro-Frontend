@@ -58,6 +58,9 @@ const RoutineScreen = ({ route, navigation }) => {
                             imageName,
                             localImageUri: buildActivityImagePath(imageName),
                             activity_icon: activity.icon,
+                            cuePercent: activity.cuePercent ?? null,
+                            cueSound: activity.cueSound ?? null,
+                            endSound: activity.endSound ?? null,
                         });
                     })
                     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
