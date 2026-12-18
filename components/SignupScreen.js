@@ -6,9 +6,12 @@ import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
 import { TextField } from './ui';
+import { fetchWhileWaking } from '../lib/wakeFetch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const MIN_PASSWORD_LENGTH = 8;
+// Das Backend nimmt höchstens 72 Zeichen an (Grenze von BCrypt).
+const MAX_PASSWORD_LENGTH = 72;
 
 const SignupScreen = ({ navigation }) => {
   const { theme } = useTheme();
@@ -21,6 +24,7 @@ const SignupScreen = ({ navigation }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [waking, setWaking] = useState(false);
   const lastnameRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -40,19 +44,28 @@ const SignupScreen = ({ navigation }) => {
     setError(null);
 
     try {
-      const response = await fetch(`${BackendUrl}/api/v1/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firstname: firstname.trim(),
-          lastname: lastname.trim(),
-          email: email.trim().toLowerCase(),
-          password,
-        }),
-      });
+      // Nach einer Pause muss der Server erst aufwachen, das dauert etwas.
+      const response = await fetchWhileWaking(
+        `${BackendUrl}/api/v1/auth/register`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            firstname: firstname.trim(),
+            lastname: lastname.trim(),
+            email: email.trim().toLowerCase(),
+            password,
+          }),
+        },
+        { onWaking: () => setWaking(true) }
+      );
 
       if (response.status === 409) {
         setError('Für diese E-Mail gibt es schon ein Konto. Melde dich stattdessen an.');
+        return;
+      }
+      if (response.status === 400) {
+        setError('Bitte prüfe deine Angaben: gültige E-Mail, Namen bis 100 Zeichen, Passwort mit 8 bis 72 Zeichen.');
         return;
       }
       if (!response.ok) {
@@ -72,6 +85,7 @@ const SignupScreen = ({ navigation }) => {
       setError('Das Konto konnte nicht erstellt werden. Prüfe deine Internetverbindung und versuche es erneut.');
     } finally {
       setLoading(false);
+      setWaking(false);
     }
   };
 
@@ -136,6 +150,7 @@ const SignupScreen = ({ navigation }) => {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+          maxLength={MAX_PASSWORD_LENGTH}
           textContentType="newPassword"
           autoComplete="new-password"
           returnKeyType="next"
@@ -154,6 +169,7 @@ const SignupScreen = ({ navigation }) => {
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
+          maxLength={MAX_PASSWORD_LENGTH}
           textContentType="newPassword"
           autoComplete="new-password"
           returnKeyType="go"
@@ -168,6 +184,11 @@ const SignupScreen = ({ navigation }) => {
         <HelperText type="error" visible={!!error} accessibilityLiveRegion="polite">
           {error}
         </HelperText>
+        {waking && (
+          <HelperText type="info" visible accessibilityLiveRegion="polite">
+            Der Server wird gerade gestartet. Das dauert nach einer Pause bis zu einer Minute.
+          </HelperText>
+        )}
 
         <Button
           mode="contained"

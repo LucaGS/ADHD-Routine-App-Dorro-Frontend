@@ -15,7 +15,7 @@ export const validateActivity = (name, duration) => {
     return null;
 };
 
-const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCount }) => {
+const ActivityAdder = ({ routineId, onClose, onActivityAdded, nextPosition }) => {
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [duration, setDuration] = useState('5');
@@ -46,7 +46,7 @@ const ActivityAdder = ({ routineId, onClose, onActivityAdded, currentActivityCou
                     name: name.trim(),
                     description: description.trim(),
                     duration: parseInt(duration, 10),
-                    position: currentActivityCount + 1,
+                    position: nextPosition ?? 1,
                     imgName: photo?.name ?? '',
                     icon
                 })
