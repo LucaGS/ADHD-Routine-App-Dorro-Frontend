@@ -8,12 +8,14 @@ import { withAlpha } from '../lib/appearance';
 import { apiFetch } from '../lib/api';
 import { formatMinutes } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDialogFrame } from '../lib/layout';
 
 // Vorlagen-Bibliothek: ansehen, übernehmen, danach frei anpassen.
 const TemplatesScreen = ({ navigation }) => {
     const { theme } = useTheme();
     // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
     const insets = useSafeAreaInsets();
+    const { dialogStyle, bodyStyle } = useDialogFrame();
     const [selected, setSelected] = useState(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
@@ -94,28 +96,30 @@ const TemplatesScreen = ({ navigation }) => {
 
             {selected && (
                 <Portal>
-                    <Dialog visible onDismiss={saving ? undefined : () => setSelected(null)} style={styles.dialog}>
-                        <Dialog.Title>{selected.icon} {selected.name}</Dialog.Title>
-                        <Dialog.ScrollArea style={styles.scrollArea}>
-                            <ScrollView contentContainerStyle={styles.steps}>
-                                {selected.activities.map((a, i) => (
-                                    <View key={i} style={styles.stepRow}>
-                                        <Text style={styles.stepIcon}>{a.icon}</Text>
-                                        <Text variant="bodyLarge" style={[styles.stepName, { color: theme.colors.onSurface }]}>{a.name}</Text>
-                                        <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>{formatMinutes(a.duration)}</Text>
-                                    </View>
-                                ))}
-                                {!!error && (
-                                    <Text variant="bodyMedium" style={{ color: theme.colors.error, marginTop: 8 }}>{error}</Text>
-                                )}
-                            </ScrollView>
-                        </Dialog.ScrollArea>
-                        <Dialog.Actions>
-                            <Button onPress={() => setSelected(null)} disabled={saving}>Abbrechen</Button>
-                            <Button mode="contained" onPress={() => adopt(selected)} loading={saving} disabled={saving}>
-                                Übernehmen
-                            </Button>
-                        </Dialog.Actions>
+                    <Dialog visible onDismiss={saving ? undefined : () => setSelected(null)} style={dialogStyle}>
+                        <View style={bodyStyle}>
+                            <Dialog.Title>{selected.icon} {selected.name}</Dialog.Title>
+                            <Dialog.ScrollArea style={styles.scrollArea}>
+                                <ScrollView contentContainerStyle={styles.steps}>
+                                    {selected.activities.map((a, i) => (
+                                        <View key={i} style={styles.stepRow}>
+                                            <Text style={styles.stepIcon}>{a.icon}</Text>
+                                            <Text variant="bodyLarge" style={[styles.stepName, { color: theme.colors.onSurface }]}>{a.name}</Text>
+                                            <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>{formatMinutes(a.duration)}</Text>
+                                        </View>
+                                    ))}
+                                    {!!error && (
+                                        <Text variant="bodyMedium" style={{ color: theme.colors.error, marginTop: 8 }}>{error}</Text>
+                                    )}
+                                </ScrollView>
+                            </Dialog.ScrollArea>
+                            <Dialog.Actions>
+                                <Button onPress={() => setSelected(null)} disabled={saving}>Abbrechen</Button>
+                                <Button mode="contained" onPress={() => adopt(selected)} loading={saving} disabled={saving}>
+                                    Übernehmen
+                                </Button>
+                            </Dialog.Actions>
+                        </View>
                     </Dialog>
                 </Portal>
             )}
@@ -159,13 +163,6 @@ const styles = StyleSheet.create({
     },
     meta: {
         marginTop: 4,
-    },
-    dialog: {
-        maxWidth: 520,
-        width: '92%',
-        alignSelf: 'center',
-        // Lange Vorlagen scrollen, die Buttons bleiben sichtbar.
-        flexShrink: 1,
     },
     scrollArea: {
         paddingHorizontal: 0,

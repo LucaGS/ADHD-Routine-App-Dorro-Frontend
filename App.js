@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getToken } from './auth/tokenStorage';
 import { Provider as PaperProvider, ActivityIndicator } from 'react-native-paper';
 import LoginScreen from './components/LoginScreen';
@@ -30,6 +31,10 @@ const AppContent = () => {
   const [initialRoute, setInitialRoute] = useState('Welcome');
   const [loading, setLoading] = useState(true);
   const { theme, navigationTheme, isDarkMode } = useTheme();
+  // Quer auf Tablets/Foldables oder mit Kamera-Aussparung an der Seite:
+  // Inhalte nicht unter Aussparung oder seitliche Navigationsleiste legen.
+  // Oben und unten kümmern sich Kopfzeile und die einzelnen Screens.
+  const insets = useSafeAreaInsets();
 
   // Angemeldete Nutzer landen direkt bei ihren Routinen.
   useEffect(() => {
@@ -134,7 +139,11 @@ const AppContent = () => {
               fontWeight: '600',
             },
             headerBackTitle: 'Zurück',
-            cardStyle: { backgroundColor: theme.colors.background },
+            cardStyle: {
+              backgroundColor: theme.colors.background,
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            },
           }}
         >
           <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
@@ -166,9 +175,11 @@ const AppContent = () => {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AppContent />
-    </ThemeProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 

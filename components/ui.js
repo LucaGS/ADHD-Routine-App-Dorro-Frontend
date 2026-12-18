@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TextInput as NativeTextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, Keyboard, TextInput as NativeTextInput } from 'react-native';
 import { Text, Button, Icon, Portal, Dialog, HelperText, Chip, TextInput } from 'react-native-paper';
 import { useTheme } from '../context/ThemeContext';
+import { useDialogFrame } from '../lib/layout';
 
 // Leerer Zustand: sagt, was hier hingehört, und bietet den nächsten Schritt an.
 export const EmptyState = ({ icon, title, message, actionLabel, onAction, secondaryLabel, onSecondary }) => {
@@ -89,13 +90,11 @@ export const FormDialog = ({
     onDestructive,
 }) => {
     const { theme } = useTheme();
+    const { dialogStyle, bodyStyle } = useDialogFrame();
     return (
         <Portal>
-            <Dialog visible onDismiss={loading ? undefined : onDismiss} style={styles.dialog}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                    style={styles.dialogBody}
-                >
+            <Dialog visible onDismiss={loading ? undefined : onDismiss} style={dialogStyle}>
+                <View style={bodyStyle}>
                     <Dialog.Title style={{ color: theme.colors.onSurface }}>{title}</Dialog.Title>
                     <Dialog.ScrollArea style={styles.scrollArea}>
                         {/* Android scrollt sonst bei jedem Neu-Layout zurück zum fokussierten
@@ -130,7 +129,7 @@ export const FormDialog = ({
                             {submitLabel}
                         </Button>
                     </Dialog.Actions>
-                </KeyboardAvoidingView>
+                </View>
             </Dialog>
         </Portal>
     );
@@ -245,17 +244,6 @@ const styles = StyleSheet.create({
     },
     bannerText: {
         flex: 1,
-    },
-    // Ohne flexShrink wächst ein langer Dialog über den Bildschirm hinaus und
-    // die Buttons unten verschwinden (v. a. auf kleinen Android-Displays).
-    dialog: {
-        maxWidth: 520,
-        width: '92%',
-        alignSelf: 'center',
-        flexShrink: 1,
-    },
-    dialogBody: {
-        flexShrink: 1,
     },
     scrollArea: {
         paddingHorizontal: 0,

@@ -6,12 +6,14 @@ import { BackendUrl } from '../constants';
 import { useTheme } from '../context/ThemeContext';
 import { registerPushToken } from '../utils/pushToken';
 import { TextField } from './ui';
+import { useAndroidKeyboardPadding } from '../lib/layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const LoginScreen = ({ navigation }) => {
   const { theme } = useTheme();
   // Android zeichnet randlos: Platz für die Navigationsleiste lassen.
   const insets = useSafeAreaInsets();
+  const keyboardPadding = useAndroidKeyboardPadding();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -62,7 +64,7 @@ const LoginScreen = ({ navigation }) => {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      style={{ flex: 1, backgroundColor: theme.colors.background, paddingBottom: keyboardPadding }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
