@@ -8,6 +8,8 @@ import { ACTIVITY_ICONS } from '../lib/appearance';
 import { validateActivity } from './ActivityAdder';
 import ActivityPhotoField from './ActivityPhotoField';
 import { buildActivityImagePath } from '../utils/activityImage';
+import ActivityCueField from './ActivityCueField';
+import { DEFAULT_CUE_PERCENT } from '../lib/sounds';
 
 const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest }) => {
     const [name, setName] = useState(activity?.activity_name ?? '');
@@ -17,6 +19,12 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
         activity?.imageName ? { name: activity.imageName, uri: buildActivityImagePath(activity.imageName) } : null
     );
     const [icon, setIcon] = useState(activity?.activity_icon ?? '');
+    // Halbzeit-Ton: Zeitpunkt und Töne nur für diese Aktivität (null = Standard).
+    const [cue, setCue] = useState({
+        cuePercent: activity?.cuePercent ?? null,
+        cueSound: activity?.cueSound ?? null,
+        endSound: activity?.endSound ?? null,
+    });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -38,7 +46,11 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 duration: parseInt(duration, 10),
                 position: activity.position ?? 1,
                 imgName: photo?.name ?? '',
-                icon
+                icon,
+                cuePercent: cue.cuePercent ?? DEFAULT_CUE_PERCENT,
+                // Leer = wieder die Einstellung der App verwenden.
+                cueSound: cue.cueSound ?? '',
+                endSound: cue.endSound ?? '',
             };
 
             const response = await fetch(`${BackendUrl}/api/v1/Activity/Update`, {
@@ -62,7 +74,10 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
                 position: payload.position,
                 imageName: payload.imgName || null,
                 localImageUri: buildActivityImagePath(payload.imgName || null),
-                activity_icon: icon || null
+                activity_icon: icon || null,
+                cuePercent: payload.cuePercent,
+                cueSound: cue.cueSound,
+                endSound: cue.endSound,
             });
         } catch (err) {
             console.error('Error updating activity:', err);
@@ -109,6 +124,7 @@ const ActivityEditor = ({ activity, onClose, onActivityUpdated, onDeleteRequest 
             <DurationPicker value={duration} onChange={(v) => { setDuration(v); setError(null); }} />
             <ActivityPhotoField value={photo} onChange={setPhoto} />
             <IconPicker value={icon} onChange={setIcon} icons={ACTIVITY_ICONS} label="Symbol (optional)" suggestFor={name} />
+            <ActivityCueField durationMinutes={parseInt(duration, 10) || 0} value={cue} onChange={setCue} />
         </FormDialog>
     );
 };
