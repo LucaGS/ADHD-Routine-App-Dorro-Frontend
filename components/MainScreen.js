@@ -6,7 +6,7 @@ import { useState, useLayoutEffect, useCallback, useEffect, useRef, useMemo } fr
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackendUrl } from '../constants';
-import { getToken } from '../auth/tokenStorage';
+import { getToken, removeToken, isAuthError } from '../auth/tokenStorage';
 import RoutineItem from './RoutineItem';
 import RoutineAdder from './RoutineAdder';
 import RoutineEditor from './RoutineEditor';
@@ -17,6 +17,7 @@ import { apiFetch } from '../lib/api';
 import { syncReminders } from '../lib/notifications';
 import { fetchWhileWaking } from '../lib/wakeFetch';
 import { SORT_OPTIONS, sortOptionFor, sortRoutines } from '../lib/routineSort';
+import { loadActiveSession, clearActiveSession } from '../lib/activeSession';
 
 // Zuletzt geladene Routinen, damit die Liste beim Öffnen sofort da ist,
 // auch wenn der Server erst aufwachen muss.
@@ -159,6 +160,16 @@ const MainScreen = ({ navigation }) => {
                 { onWaking: () => setWaking(true) }
             );
 
+            // Login abgelaufen oder auf einem anderen Gerät abgemeldet:
+            // zur Anmeldung, statt dauerhaft einen Ladefehler zu zeigen.
+            if (isAuthError(response.status)) {
+                await removeToken();
+                navigation.reset({
+                    index: 1,
+                    routes: [{ name: 'Welcome' }, { name: 'Login', params: { expired: true } }],
+                });
+                return;
+            }
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
@@ -250,8 +261,17 @@ const MainScreen = ({ navigation }) => {
                 throw new Error(`HTTP ${response.status}`);
             }
 
-            setRoutines(prev => prev.filter(r => r.id !== routine.id));
+            setRoutines(prev => {
+                const next = prev.filter(r => r.id !== routine.id);
+                // Erinnerungen der gelöschten Routine sofort abbestellen.
+                syncReminders(next);
+                AsyncStorage.setItem(ROUTINES_CACHE_KEY, JSON.stringify(next)).catch(() => {});
+                return next;
+            });
             setEditingRoutine(current => current && current.id === routine.id ? null : current);
+            // Eine angefangene Session dieser Routine nicht beim nächsten Start fortsetzen.
+            const active = await loadActiveSession();
+            if (active?.routineId === routine.id) clearActiveSession();
             setSnackbar(`„${routine.name}“ wurde gelöscht.`);
         } catch (err) {
             console.error('Error deleting routine:', err);

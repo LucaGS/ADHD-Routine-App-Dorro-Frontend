@@ -257,7 +257,9 @@ const RoutineScreen = ({ route, navigation }) => {
                     routineId={routineId}
                     onClose={() => setShowActivityAdder(false)}
                     onActivityAdded={fetchActivities}
-                    currentActivityCount={activities.length}
+                    // Hinter den letzten Schritt, auch wenn vorher Schritte
+                    // gelöscht wurden und die Positionen Lücken haben.
+                    nextPosition={activities.reduce((max, a) => Math.max(max, Number(a.position) || 0), 0) + 1}
                 />
             )}
 
