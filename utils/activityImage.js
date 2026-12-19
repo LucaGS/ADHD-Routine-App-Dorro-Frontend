@@ -1,4 +1,5 @@
 import * as FileSystem from "expo-file-system/legacy";
+import { Platform } from "react-native";
 
 const resolveBaseDir = () =>
   FileSystem.documentDirectory ??
@@ -26,6 +27,9 @@ export const ensureActivityImageDir = async () => {
 };
 
 export const buildActivityImagePath = (fileName) => {
+  // Fotos liegen nur auf dem Handy. Im Browser gibt es sie nicht, und ein
+  // file://-Pfad wuerde nur einen Ladefehler in der Konsole erzeugen.
+  if (Platform.OS === 'web') return null;
   const dir = activityImageDir();
   if (!fileName || !dir) return null;
   return `${dir}/${fileName}`;
