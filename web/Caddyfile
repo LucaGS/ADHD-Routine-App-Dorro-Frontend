@@ -1,0 +1,25 @@
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	encode gzip zstd
+
+	# API-Aufrufe an das Spring-Boot-Backend weiterreichen (gleiche Herkunft, kein CORS nötig).
+	handle /api/* {
+		reverse_proxy {$BACKEND_URL:https://spring-boot-production-3256.up.railway.app} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		root * /srv
+		# Dateien mit Hash im Namen dürfen lange gecacht werden, index.html nicht.
+		@hashed path /_expo/* /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

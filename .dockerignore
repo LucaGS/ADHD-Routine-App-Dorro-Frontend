@@ -1,0 +1,8 @@
+node_modules
+dist
+.expo
+.git
+android
+ios
+*.apk
+*.aab
